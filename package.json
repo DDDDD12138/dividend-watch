@@ -10,7 +10,7 @@
     "deploy:cloudflare": "pnpm build && wrangler deploy --config dist/dividend_watch/wrangler.json --message \"$(git log -1 --format='%h %s')\"",
     "build:edgeone": "vite build --config vite.edgeone.config.ts",
     "dev:edgeone": "edgeone makers dev",
-    "deploy:edgeone": "pnpm build:edgeone && edgeone makers deploy -n dividend-watch -a overseas",
+    "deploy:edgeone": "edgeone makers deploy -n dividend-watch -a overseas",
     "lint": "oxlint",
     "preview": "vite preview",
     "format": "prettier --write .",
