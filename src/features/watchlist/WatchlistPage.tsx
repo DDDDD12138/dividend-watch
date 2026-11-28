@@ -82,7 +82,7 @@ export function WatchlistPage() {
     setNotice(`已移除 ${names[code] ?? code}`)
   }
   return (
-    <main className="watchlist-page">
+    <main className="data-page watchlist-page">
       <header className="page-heading">
         <div>
           <p className="eyebrow">YOUR DIVIDEND WATCHLIST</p>

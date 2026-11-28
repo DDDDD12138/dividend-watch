@@ -67,6 +67,8 @@
   --space-10: 2.5rem;
   --space-12: 3rem;
   --space-half: 0.125rem;
+  --page-content-max: 1400px;
+  --page-gutter: var(--space-6);
 
   --radius-sm: 0.25rem;
   --radius-md: 0.5rem;

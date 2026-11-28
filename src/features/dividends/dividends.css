@@ -1,7 +1,5 @@
 .history-page {
-  max-width: 1160px;
-  margin-inline: auto;
-  padding: var(--space-6) var(--space-6) var(--space-10);
+  padding-block: var(--space-6) var(--space-10);
 }
 .history-back {
   display: inline-flex;
@@ -448,7 +446,8 @@
     height: 320px;
   }
   .history-page {
-    padding: var(--space-5) var(--space-4) var(--space-8);
+    --page-gutter: var(--space-4);
+    padding-block: var(--space-5) var(--space-8);
   }
   .history-heading {
     align-items: flex-start;

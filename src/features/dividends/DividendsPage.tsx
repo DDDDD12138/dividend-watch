@@ -46,7 +46,7 @@ export function DividendsPage() {
   const { code = '' } = useParams()
   if (!/^\d{6}$/.test(code))
     return (
-      <main className="history-page">
+      <main className="data-page history-page">
         <CompanyReturnLink code={code} />
         <h1>股票代码无效</h1>
       </main>
@@ -215,7 +215,7 @@ function CompanyDividends({ code }: { code: string }) {
     )
   }
   return (
-    <main className="history-page">
+    <main className="data-page history-page">
       <CompanyReturnLink code={code} />
       <header className="history-heading">
         <div>
