@@ -3,7 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { Resvg } from '@resvg/resvg-js'
 import { IconIco } from '@shockpkg/icon-encoder'
 
-const sizes = [16, 32, 48, 64, 128, 256]
+const sizes = [16, 32, 48, 64, 128, 256] as const
 const root = new URL('../', import.meta.url)
 const [svg, html] = await Promise.all([
   readFile(new URL('public/icon.svg', root)),
