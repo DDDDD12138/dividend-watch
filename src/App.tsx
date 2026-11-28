@@ -1,22 +1,17 @@
-import { BrowserRouter, Link, Route, Routes } from 'react-router'
+import { BrowserRouter, Route, Routes } from 'react-router'
+import { pagePaths } from '../shared/page-routes'
 import { WatchlistPage } from './features/watchlist/WatchlistPage'
 import { DividendsPage } from './features/dividends/DividendsPage'
+import { NotFoundPage } from './pages/NotFoundPage'
+import './pages/not-found.css'
 
 function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/" element={<WatchlistPage />} />
-        <Route path="/dividends/:code" element={<DividendsPage />} />
-        <Route
-          path="*"
-          element={
-            <main className="history-page">
-              <h1>页面不存在</h1>
-              <Link to="/">返回关注列表</Link>
-            </main>
-          }
-        />
+        <Route path={pagePaths.home} element={<WatchlistPage />} />
+        <Route path={pagePaths.dividends} element={<DividendsPage />} />
+        <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </BrowserRouter>
   )

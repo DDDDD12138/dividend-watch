@@ -1,0 +1,26 @@
+.not-found-page {
+  max-width: 36rem;
+  margin: 18vh auto;
+  padding: var(--space-6);
+}
+
+.not-found-page h1 {
+  margin: 0 0 var(--space-4);
+  font-size: var(--font-size-3xl);
+  font-weight: var(--font-weight-bold);
+  line-height: var(--line-height-tight);
+}
+
+.not-found-page p {
+  margin: 0 0 var(--space-6);
+  color: var(--color-text-muted);
+}
+
+.not-found-page a {
+  color: var(--color-primary);
+  text-underline-offset: 0.2em;
+}
+
+.not-found-page a:hover {
+  color: var(--color-primary-hover);
+}
