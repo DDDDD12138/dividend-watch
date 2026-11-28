@@ -61,9 +61,13 @@ export function StockRow({
   const reference = data?.referenceDividend
   const price = isUsableQuote(quote) ? quote.price : null
   const dividendStatus = dividendStatusFor(history)
+  const missingDividend =
+    !history.error &&
+    reference?.issues[0]?.code === 'MISSING_REFERENCE_YEAR' &&
+    reference.notices.length === 0
   const quoteStatus = quoteStatusFor(item, quoteLoading, quoteError)
   const dividendTitle = [
-    reference ? `${reference.fiscalYear} 财年税前每股已实施分红` : '',
+    reference ? `${reference.fiscalYear} 财年每股已实施分红` : '',
     ...(reference?.issues.map(issueText) ?? []),
     ...(reference?.notices.map(dividendNoticeText) ?? []),
     history.response
@@ -74,7 +78,11 @@ export function StockRow({
     .filter(Boolean)
     .join('；')
   return (
-    <tr ref={ref} aria-busy={loading}>
+    <tr
+      ref={ref}
+      aria-busy={loading}
+      data-missing-dividend={missingDividend || undefined}
+    >
       <th scope="row" className="company-cell">
         <strong>
           <Button
@@ -163,7 +171,7 @@ export function StockRow({
           {reference?.cashPerShare != null ? `¥${reference.cashPerShare}` : '—'}
         </strong>
         <span className="secondary">
-          {reference ? '每股 · 税前' : history.loading ? '加载中…' : null}
+          {reference ? '每股' : history.loading ? '加载中…' : null}
           {reference && (
             <DividendNotices mode="compact" notices={reference.notices} />
           )}

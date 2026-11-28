@@ -141,7 +141,7 @@ it('shows share changes as information while keeping cash, yield and target visi
   expect(html).toContain('¥5.45')
 })
 it.each([
-  ['missing-year', '该财年暂无分红记录'],
+  ['missing-year', '上一财年暂无分红记录'],
   ['incomplete', '分红记录尚未获取完整'],
 ])(
   'uses the same reason in the visible status and explanation for %s',

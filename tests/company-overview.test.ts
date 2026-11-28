@@ -198,10 +198,10 @@ describe('company overview data boundaries', () => {
     ]
     const html = render({
       history: missing,
-      dividendStatus: '该财年暂无分红记录',
+      dividendStatus: '上一财年暂无分红记录',
     })
     expect(html).toContain('2025 财年每股分红暂不可用于计算')
-    expect(html).toContain('该财年暂无分红记录')
+    expect(html).toContain('上一财年暂无分红记录')
     expect(html).not.toContain('¥75.00')
     expect(html).not.toContain('已达到')
   })
