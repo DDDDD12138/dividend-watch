@@ -39,19 +39,18 @@ describe('API contracts', () => {
   ])('rejects invalid input %s', async (path) => {
     expect((await app.request(path)).status).toBe(400)
   })
-  it.each([
-    '/api/missing',
-    '/api/companies/999999/dividends',
-    '/api/quotes?codes=999999',
-  ])('reports unavailable identities and paths %s', async (path) => {
-    expect((await app.request(path)).status).toBe(404)
-  })
+  it.each(['/api/missing', '/api/quotes?codes=999999'])(
+    'reports unavailable identities and paths %s',
+    async (path) => {
+      expect((await app.request(path)).status).toBe(404)
+    },
+  )
   it('returns source history without fake payout fields', async () => {
     const response = await app.request('/api/companies/601939/dividends')
     expect(response.status).toBe(200)
     expect(response.headers.get('Cache-Control')).toBe('no-store')
     const body = (await response.json()) as ApiResponse<DividendHistory>
-    expect(body.data.company).toEqual(bankCompanies[0])
+    expect(body.data).not.toHaveProperty('company')
     expect(body.data.referenceDividend.cashPerShare).toBe('0.2')
     expect(body.meta.source).toBe('eastmoney')
     expect(body.meta.issues).toEqual([])
@@ -134,19 +133,37 @@ describe('API contracts', () => {
             ),
           )
         }
-        expect(url.searchParams.get('filter')).toBe(
-          `(SECUCODE="${code}.${market}")`,
-        )
-        return Response.json({ success: false, code: 9201, result: null })
+        throw new Error('Unexpected upstream ' + url)
       })
       const app = createApp({ fetcher, now: () => now })
       expect((await app.request(`/api/quotes?codes=${code}`)).status).toBe(200)
-      const response = await app.request(`/api/companies/${code}/dividends`)
-      const body = (await response.json()) as ApiResponse<DividendHistory>
-      expect(response.status).toBe(200)
-      expect(body.data.company).toMatchObject({ code, market })
-      expect(body.data.records).toEqual([])
-      expect(body.data.referenceDividend.cashPerShare).toBeNull()
+    },
+  )
+  it.each([
+    ['601939', 1],
+    ['999999', 0],
+  ] as const)(
+    'reads dividends for %s without looking up the company, including on cache hit',
+    async (code, count) => {
+      const fetcher = vi.fn(apiFetcher)
+      const app = createApp({
+        fetcher,
+        now: () => now,
+        cache: new MemoryCache(),
+      })
+      for (const state of ['miss', 'hit']) {
+        const res = await app.request(`/api/companies/${code}/dividends`)
+        expect(res.status).toBe(200)
+        const body = await res.json()
+        expect(body.data.records).toHaveLength(count)
+        expect(body.data.code).toBe(code)
+        expect(body.data).not.toHaveProperty('company')
+        expect(body.meta.cache).toBe(state)
+      }
+      expect(fetcher).toHaveBeenCalledOnce()
+      expect(new URL(String(fetcher.mock.calls[0][0])).hostname).toBe(
+        'datacenter-web.eastmoney.com',
+      )
     },
   )
   it('keeps company, quotes and dividend caches independent', async () => {
@@ -299,5 +316,5 @@ it('recomputes the dividend reference year after Shanghai midnight with cached s
   expect(after.data.referenceDividend.fiscalYear).toBe(2026)
   expect(after.meta.cache).toBe('hit')
   expect(after.meta.fetchedAt).toBe(before.meta.fetchedAt)
-  expect(fetcher).toHaveBeenCalledTimes(2)
+  expect(fetcher).toHaveBeenCalledOnce()
 })

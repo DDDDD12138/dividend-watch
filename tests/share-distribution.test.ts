@@ -53,7 +53,6 @@ beforeAll(() => {
     }),
   )
   history = dividendHistory({
-    company,
     code: company.code,
     records,
     annualSummaries: cases.map(([year, , perShare, transfer]) =>

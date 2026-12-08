@@ -116,10 +116,12 @@ export const apiFetcher: Fetcher = async (input, init) => {
     method === 'GET' &&
     endpoint === 'https://datacenter-web.eastmoney.com/api/data/v1/get' &&
     url.searchParams.get('reportName') === 'RPT_SHAREBONUS_DET' &&
-    url.searchParams.get('filter') === '(SECUCODE="601939.SH")' &&
     url.searchParams.get('pageNumber') === '1'
   ) {
-    return eastmoneyPage([dividendRow({ PRETAX_BONUS_RMB: 2 })])
+    if (url.searchParams.get('filter') === '(SECURITY_CODE="601939")')
+      return eastmoneyPage([dividendRow({ PRETAX_BONUS_RMB: 2 })])
+    if (url.searchParams.get('filter') === '(SECURITY_CODE="999999")')
+      return Response.json({ success: false, code: 9201, result: null })
   }
   throw new Error(`Unexpected test request: ${method} ${url}`)
 }

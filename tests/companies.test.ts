@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { parseCompanies } from '../worker/providers/companies'
-import { normalizeRecord } from '../worker/providers/eastmoney'
 import { parseQuotes } from '../worker/providers/tencent'
 import { now } from './support/context'
-import { quoteText, dividendRow, searchBody as wrap } from './support/providers'
+import { quoteText, searchBody as wrap } from './support/providers'
 const stock = (Code: string, SecurityType: string, JYS: string) => ({
   Code,
   Name: 'Source name',
@@ -66,8 +65,8 @@ describe('company identities', () => {
     ).toThrow()
   })
   it.each(['SH', 'SZ', 'BJ'] as const)(
-    'matches %s in quotes and dividend records without prefix inference',
-    async (market) => {
+    'matches %s in quotes without prefix inference',
+    (market) => {
       const company = { code: '123456', market, name: 'Identity' }
       const text = quoteText(
         company.code,
@@ -86,15 +85,6 @@ describe('company identities', () => {
           [company],
         )[0].error?.code,
       ).toBe('QUOTE_UNAVAILABLE')
-      const raw = {
-        ...dividendRow(),
-        SECURITY_CODE: company.code,
-        SECUCODE: `${company.code}.${market}`,
-      }
-      expect((await normalizeRecord(company, raw)).cashPerShare).toBe('0.2029')
-      await expect(
-        normalizeRecord(company, { ...raw, SECUCODE: `${company.code}.HK` }),
-      ).rejects.toThrow()
     },
   )
 })

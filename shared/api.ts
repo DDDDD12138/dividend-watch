@@ -94,7 +94,6 @@ export interface AnnualDividend {
   notices: DividendNotice[]
 }
 export interface DividendHistory {
-  company: Company
   code: string
   source: 'eastmoney'
   sourceUrl: string

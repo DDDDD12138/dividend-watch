@@ -119,7 +119,10 @@ function CompanyDividends({ code }: { code: string }) {
           ? quoteResource.loading
           : historicalPrices.loading)
       : allocations.loading
-  const company = history?.company ?? allocations.response?.data.company
+  const company =
+    profile.response?.data.company ??
+    quote ??
+    allocations.response?.data.company
   const [emphasis, setEmphasis] = useState<ChartLayer | null>(null)
   const [allocationEmphasis, setAllocationEmphasis] =
     useState<AllocationLayer | null>(null)
@@ -449,7 +452,7 @@ function CompanyDividends({ code }: { code: string }) {
       {selected && history && (
         <RecordDialog
           record={selected.record}
-          company={history.company}
+          companyName={company?.name}
           fetchedAt={selected.fetchedAt}
           onClose={() => setSelected(null)}
         />

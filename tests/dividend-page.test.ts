@@ -170,6 +170,7 @@ describe('independent dividend detail views', () => {
     expect(html).toContain(
       'class="dividend-notice dividend-notice--error">送转资料异常，不影响现金分红计算。',
     )
+    expect(html).toContain('<h1>601939<span>分红记录</span></h1>')
     expect(html).toContain('class="reference-badge">首页参考')
     expect(data.referenceDividend.cashPerShare).toBe('0.3')
     expect(data.referenceDividend.issues).toEqual([])

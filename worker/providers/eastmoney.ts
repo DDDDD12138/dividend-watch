@@ -1,7 +1,7 @@
-import type { EastmoneyDividend, Issue, StockIdentity } from '../../shared/api'
+import type { EastmoneyDividend, Issue } from '../../shared/api'
 import { InvalidAmount, decimal, perShare, units } from '../../shared/money'
 import { date, fingerprint, object, type Fetcher } from './http'
-import { SourceDataError } from './errors'
+import { SourceDataError, SourceError } from './errors'
 import { fetchEastmoneyPages } from './eastmoney-pagination'
 export const eastmoneyUrl =
   'https://datacenter-web.eastmoney.com/api/data/v1/get'
@@ -32,12 +32,16 @@ function optionalText(raw: unknown): string | null {
   return raw.trim() || null
 }
 export async function normalizeRecord(
-  identity: StockIdentity,
+  code: string,
   value: unknown,
 ): Promise<EastmoneyDividend> {
-  const { code, market } = identity
   const raw = object(value, 'eastmoney')
-  if (raw.SECURITY_CODE !== code || raw.SECUCODE !== `${code}.${market}`)
+  if (
+    raw.SECURITY_CODE !== code ||
+    typeof raw.SECUCODE !== 'string' ||
+    !raw.SECUCODE.startsWith(code + '.') ||
+    !/^\d{6}\.[A-Z]{2}$/.test(raw.SECUCODE)
+  )
     throw new SourceDataError('eastmoney', 'Invalid stock identity')
   const recordId = await fingerprint(raw),
     issues: Issue[] = []
@@ -102,10 +106,9 @@ export async function normalizeRecord(
 }
 export async function fetchDividends(
   fetcher: Fetcher,
-  identity: StockIdentity,
+  code: string,
   now: Date,
 ): Promise<EastmoneyResult> {
-  const { code, market } = identity
   const page = await fetchEastmoneyPages(
     fetcher,
     eastmoneyUrl,
@@ -114,7 +117,7 @@ export async function fetchDividends(
       columns: 'ALL',
       source: 'WEB',
       client: 'WEB',
-      filter: `(SECUCODE="${code}.${market}")`,
+      filter: `(SECURITY_CODE="${code}")`,
     },
     now,
   )
@@ -124,7 +127,9 @@ export async function fetchDividends(
     seen = new Set<string>()
   for (const raw of rawRows) {
     try {
-      const row = await normalizeRecord(identity, raw)
+      const row = await normalizeRecord(code, raw)
+      if (records.length && row.raw.SECUCODE !== records[0].raw.SECUCODE)
+        throw new SourceError('eastmoney', 'Conflicting dividend securities')
       if (seen.has(row.recordId)) continue
       seen.add(row.recordId)
       records.push(row)

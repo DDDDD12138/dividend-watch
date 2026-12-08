@@ -28,7 +28,6 @@ const history: Resource<DividendHistory> = {
   loading: false,
   response: {
     data: {
-      company,
       code: company.code,
       source: 'eastmoney',
       sourceUrl: 'https://example.test/dividends',

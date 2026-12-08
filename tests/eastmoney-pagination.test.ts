@@ -18,7 +18,7 @@ const sources = [
     name: 'dividends',
     row: () => dividendRow(),
     load: async (fetcher: Fetcher) => {
-      const value = await fetchDividends(fetcher, bankIdentity(), now)
+      const value = await fetchDividends(fetcher, '601939', now)
       return {
         complete: value.completeFetch,
         records: value.records.length,

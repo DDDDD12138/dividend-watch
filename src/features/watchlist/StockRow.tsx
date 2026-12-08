@@ -44,7 +44,7 @@ export function StockRow({
   const history = useWatchlistDividends(code, revision)
   const data = history.response?.data
   const quote = item?.quote
-  const companyName = quote?.name ?? name ?? data?.company.name ?? code
+  const companyName = quote?.name ?? name ?? code
   const metrics = metricsFor(data, quote, expectedYield)
   const referenceYield = metrics?.referenceYield
   const loading = history.loading || quoteLoading

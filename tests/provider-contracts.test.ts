@@ -101,12 +101,12 @@ describe('captured provider contracts', () => {
         columns: 'ALL',
         source: 'WEB',
         client: 'WEB',
-        filter: '(SECUCODE="601939.SH")',
+        filter: '(SECURITY_CODE="601939")',
         ...pagination,
       },
       'eastmoney/dividends.json',
     )
-    const result = await fetchDividends(fetcher, bankIdentity(), capturedAt)
+    const result = await fetchDividends(fetcher, '601939', capturedAt)
     expect(
       result.records.map(
         ({ reportDate, cashPerTenShares, cashPerShare, progress, exDate }) => ({
@@ -149,7 +149,7 @@ describe('captured provider contracts', () => {
     expect(result.records.every((record) => record.issues.length === 0)).toBe(
       true,
     )
-    const history = buildHistory(bankCompanies[0], result, capturedAt)
+    const history = buildHistory(bankCompanies[0].code, result, capturedAt)
     expect(history.referenceDividend).toEqual({
       fiscalYear: 2025,
       cashPerShare: '0.3887',

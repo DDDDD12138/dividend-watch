@@ -27,7 +27,7 @@ export function CompanyOverviewDialog({ code, name, ...props }: Props) {
   return (
     <CompanyOverview
       code={code}
-      name={quote?.name ?? name ?? history.response?.data.company.name}
+      name={quote?.name ?? name}
       quote={quote ?? null}
       history={history}
       {...props}

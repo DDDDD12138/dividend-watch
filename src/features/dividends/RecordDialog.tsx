@@ -1,21 +1,21 @@
 import { Modal } from '../../components/Modal'
-import type { Company, EastmoneyDividend } from '../../../shared/api'
+import type { EastmoneyDividend } from '../../../shared/api'
 import { cash } from './model'
 import { timeLabel } from '../../lib/format'
 
 export function RecordDialog({
   record,
-  company,
+  companyName,
   fetchedAt,
   onClose,
 }: {
   record: EastmoneyDividend
-  company: Company
+  companyName?: string
   fetchedAt: string
   onClose: () => void
 }) {
   const fields = [
-    ['公司', `${company.name} · ${company.code}`],
+    ['公司', companyName ? `${companyName} · ${record.code}` : record.code],
     [
       '所属财年',
       record.fiscalYear == null ? '未提供' : `${record.fiscalYear} 年`,

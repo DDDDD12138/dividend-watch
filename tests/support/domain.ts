@@ -4,7 +4,7 @@ import type {
   EastmoneyDividend,
 } from '../../shared/api'
 import type { EastmoneyResult } from '../../worker/providers/eastmoney'
-import { bankCompanies, now } from './context'
+import { now } from './context'
 
 // Synthetic application data. Never load a captured response or run a provider here.
 export function dividendRecord(
@@ -99,7 +99,6 @@ export function dividendHistory(
 ): DividendHistory {
   const records = dividendRecords()
   return {
-    company: { ...bankCompanies[0] },
     code: '601939',
     source: 'eastmoney',
     sourceUrl: 'https://example.test/dividends',

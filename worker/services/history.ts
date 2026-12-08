@@ -1,6 +1,5 @@
 import type {
   AnnualDividend,
-  Company,
   DividendHistory,
   EastmoneyDividend,
   Issue,
@@ -34,7 +33,7 @@ function hasAmbiguousRecords(rows: EastmoneyDividend[]): boolean {
   return false
 }
 export function buildHistory(
-  company: Company,
+  code: string,
   input: EastmoneyResult,
   now: Date,
 ): DividendHistory {
@@ -93,8 +92,7 @@ export function buildHistory(
       .flatMap((year) => year.notices),
   )
   return {
-    code: company.code,
-    company,
+    code,
     source: 'eastmoney',
     sourceUrl: eastmoneyUrl,
     records: rows,

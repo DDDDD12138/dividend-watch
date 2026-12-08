@@ -94,7 +94,7 @@ export function CompanyOverview({
   )
   const title = useRef<HTMLHeadingElement>(null)
   const data = profile.response?.data
-  const company = data?.company ?? history.response?.data.company ?? quote
+  const company = data?.company ?? quote
   const dividendHistory = history.response?.data
   const reference = dividendHistory?.referenceDividend
   const dividend = reference?.cashPerShare ?? null
