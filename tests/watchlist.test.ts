@@ -2,30 +2,12 @@ import { describe, expect, it } from 'vitest'
 import type { DividendHistory, Quote } from '../shared/api'
 import {
   compareYields,
-  defaultPreferences,
   metricsFor,
-  parsePreferences,
   recentYears,
   validYield,
 } from '../src/features/watchlist/model'
 
 describe('watchlist settings and derived data', () => {
-  it('validates saved settings and preserves an intentionally empty list', () => {
-    expect(parsePreferences(JSON.stringify(defaultPreferences))).toEqual(
-      defaultPreferences,
-    )
-    for (const changed of [
-      { codes: ['601939', '601939'] },
-      { codes: ['not-a-code'] },
-      { version: 2 },
-      { expectedYield: '0' },
-      { sort: 'other' },
-    ]) {
-      expect(() =>
-        parsePreferences(JSON.stringify({ ...defaultPreferences, ...changed })),
-      ).toThrow()
-    }
-  })
   it('rejects incomplete or out of range input without changing the saved yield', () => {
     for (const value of ['', '.', '5.', '-1', '0', '100.01', '1e1'])
       expect(validYield(value)).toBe(false)

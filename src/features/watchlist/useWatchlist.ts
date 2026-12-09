@@ -1,12 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { ApiResponse, Company } from '../../../shared/api'
 import { request } from '../../data/api'
-import {
-  defaultPreferences,
-  parsePreferences,
-  STORAGE_KEY,
-  type Preferences,
-} from './model'
+import type { Preferences } from './model'
+import { readPreferences, writePreferences } from './preferencesStorage'
 
 export function useCompanySearch(
   query: string,
@@ -50,30 +46,13 @@ export function useCompanySearch(
   }
 }
 export function usePreferences() {
-  const [initial] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY)
-      return {
-        preferences: saved ? parsePreferences(saved) : defaultPreferences,
-        error: '',
-      }
-    } catch {
-      return {
-        preferences: defaultPreferences,
-        error: '无法读取本地设置，当前使用默认设置；原记录未被覆盖。',
-      }
-    }
-  })
+  const [initial] = useState(readPreferences)
   const [preferences, setPreferences] = useState(initial.preferences)
   const [storageError, setStorageError] = useState(initial.error)
+  useEffect(() => initial.persistMigration?.(), [initial])
   function update(next: Preferences) {
     setPreferences(next)
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
-      setStorageError('')
-    } catch {
-      setStorageError('本地保存失败，本次修改仅在当前页面有效。')
-    }
+    setStorageError(writePreferences(next))
   }
   return { preferences, update, storageError }
 }

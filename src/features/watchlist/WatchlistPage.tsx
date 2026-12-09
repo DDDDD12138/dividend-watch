@@ -24,10 +24,8 @@ export function WatchlistPage() {
   const { overviewCode, openOverview, closeOverview } =
     useCompanyOverviewNavigation()
   const { preferences, update, storageError } = usePreferences()
-  const visibleCodes = useVisibleCompanies(
-    preferences.codes,
-    overviewCode !== null,
-  )
+  const followedCodes = preferences.entries.map((entry) => entry.code)
+  const visibleCodes = useVisibleCompanies(followedCodes, overviewCode !== null)
   const [revision, setRevision] = useState(0)
   const rows = useWatchlistRows(visibleCodes, revision)
   const rowElements = useRef(new Map<string, HTMLTableRowElement>())
@@ -62,18 +60,18 @@ export function WatchlistPage() {
   }
   function add(company: Company) {
     if (
-      preferences.codes.includes(company.code) ||
-      preferences.codes.length >= MAX_WATCHLIST_SIZE
+      followedCodes.includes(company.code) ||
+      followedCodes.length >= MAX_WATCHLIST_SIZE
     )
       return
     setAddedNames((previous) => ({ ...previous, [company.code]: company.name }))
-    const codes = [...preferences.codes, company.code]
-    update({ ...preferences, codes })
+    const entry = { code: company.code, market: company.market }
+    update({ ...preferences, entries: [...preferences.entries, entry] })
     setNotice(`已添加 ${company.name}`)
   }
   function remove(code: string) {
-    const codes = preferences.codes.filter((item) => item !== code)
-    update({ ...preferences, codes })
+    const entries = preferences.entries.filter((entry) => entry.code !== code)
+    update({ ...preferences, entries })
     setAddedNames((previous) => {
       const next = { ...previous }
       delete next[code]
@@ -258,7 +256,7 @@ export function WatchlistPage() {
       </p>
       {adding && (
         <AddCompanyDialog
-          codes={preferences.codes}
+          codes={followedCodes}
           names={names}
           onAdd={add}
           onRemove={remove}
@@ -270,8 +268,8 @@ export function WatchlistPage() {
           key={overviewCode}
           code={overviewCode}
           name={names[overviewCode]}
-          followed={preferences.codes.includes(overviewCode)}
-          followLimitReached={preferences.codes.length >= MAX_WATCHLIST_SIZE}
+          followed={followedCodes.includes(overviewCode)}
+          followLimitReached={followedCodes.length >= MAX_WATCHLIST_SIZE}
           followError={storageError}
           onFollow={add}
           onUnfollow={() => remove(overviewCode)}
