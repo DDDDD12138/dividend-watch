@@ -23,8 +23,8 @@ export function WatchlistPage() {
   useWatchlistPosition()
   const { overviewCode, openOverview, closeOverview } =
     useCompanyOverviewNavigation()
-  const { preferences, update, storageError } = usePreferences()
-  const followedCodes = preferences.entries.map((entry) => entry.code)
+  const watchlist = usePreferences()
+  const { codes: followedCodes, expectedYield, sort, storageError } = watchlist
   const visibleCodes = useVisibleCompanies(followedCodes, overviewCode !== null)
   const [revision, setRevision] = useState(0)
   const rows = useWatchlistRows(visibleCodes, revision)
@@ -43,13 +43,13 @@ export function WatchlistPage() {
     [],
   )
   const quotes = useQuotes(visibleCodes, revision)
-  const [yieldInput, setYieldInput] = useState(preferences.expectedYield)
+  const [yieldInput, setYieldInput] = useState(expectedYield)
   const [addedNames, setAddedNames] = useState<Record<string, string>>({})
   const [adding, setAdding] = useState(false)
   const [notice, setNotice] = useState('')
   const refreshing = quotes.loading || rows.loading
   const invalidYield = !validYield(yieldInput)
-  const codes = preferences.sort === 'yield' ? rows.order : visibleCodes
+  const codes = sort === 'yield' ? rows.order : visibleCodes
   const names = {
     ...addedNames,
     ...Object.fromEntries(
@@ -59,19 +59,12 @@ export function WatchlistPage() {
     ),
   }
   function add(company: Company) {
-    if (
-      followedCodes.includes(company.code) ||
-      followedCodes.length >= MAX_WATCHLIST_SIZE
-    )
-      return
+    if (!watchlist.add(company)) return
     setAddedNames((previous) => ({ ...previous, [company.code]: company.name }))
-    const entry = { code: company.code, market: company.market }
-    update({ ...preferences, entries: [...preferences.entries, entry] })
     setNotice(`已添加 ${company.name}`)
   }
   function remove(code: string) {
-    const entries = preferences.entries.filter((entry) => entry.code !== code)
-    update({ ...preferences, entries })
+    watchlist.remove(code)
     setAddedNames((previous) => {
       const next = { ...previous }
       delete next[code]
@@ -131,23 +124,19 @@ export function WatchlistPage() {
                   onChange={(event) => {
                     const value = event.target.value
                     setYieldInput(value)
-                    if (validYield(value))
-                      update({ ...preferences, expectedYield: value })
+                    if (validYield(value)) watchlist.setExpectedYield(value)
                   }}
                 />
                 <span>%</span>
               </div>
               {invalidYield && (
                 <span id="yield-error" className="error-text">
-                  请输入 0.01–100，当前按 {preferences.expectedYield}% 计算
+                  请输入 0.01–100，当前按 {expectedYield}% 计算
                 </span>
               )}
             </div>
 
-            <SortMenu
-              value={preferences.sort}
-              onChange={(sort) => update({ ...preferences, sort })}
-            />
+            <SortMenu value={sort} onChange={watchlist.setSort} />
             <RefreshButton
               refreshing={refreshing}
               onRefresh={() => {
@@ -198,7 +187,7 @@ export function WatchlistPage() {
                   item={quotes.items[code]}
                   quoteLoading={quotes.items[code].loading}
                   quoteError={quotes.items[code].error}
-                  expectedYield={preferences.expectedYield}
+                  expectedYield={expectedYield}
                   revision={revision}
                   onResult={rows.onResult}
                   onOpenOverview={() => openOverview(code)}
@@ -273,7 +262,7 @@ export function WatchlistPage() {
           followError={storageError}
           onFollow={add}
           onUnfollow={() => remove(overviewCode)}
-          expectedYield={preferences.expectedYield}
+          expectedYield={expectedYield}
           onClose={closeOverview}
         />
       )}

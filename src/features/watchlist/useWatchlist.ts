@@ -1,8 +1,13 @@
 import { useEffect, useState } from 'react'
-import type { ApiResponse, Company } from '../../../shared/api'
+import {
+  MAX_WATCHLIST_SIZE,
+  type ApiResponse,
+  type Company,
+  type StockIdentity,
+} from '../../../shared/api'
 import { request } from '../../data/api'
 import type { Preferences } from './model'
-import { readPreferences, writePreferences } from './preferencesStorage'
+import { useStoredPreferences } from './useStoredPreferences'
 
 export function useCompanySearch(
   query: string,
@@ -46,13 +51,33 @@ export function useCompanySearch(
   }
 }
 export function usePreferences() {
-  const [initial] = useState(readPreferences)
-  const [preferences, setPreferences] = useState(initial.preferences)
-  const [storageError, setStorageError] = useState(initial.error)
-  useEffect(() => initial.persistMigration?.(), [initial])
-  function update(next: Preferences) {
-    setPreferences(next)
-    setStorageError(writePreferences(next))
+  const { preferences, update, storageError } = useStoredPreferences()
+  function add({ code, market }: StockIdentity) {
+    return update((latest) => {
+      if (
+        latest.entries.length >= MAX_WATCHLIST_SIZE ||
+        latest.entries.some((entry) => entry.code === code)
+      )
+        return latest
+      return { ...latest, entries: [...latest.entries, { code, market }] }
+    })
   }
-  return { preferences, update, storageError }
+  function remove(code: string) {
+    update((latest) => ({
+      ...latest,
+      entries: latest.entries.filter((entry) => entry.code !== code),
+    }))
+  }
+  return {
+    codes: preferences.entries.map((entry) => entry.code),
+    expectedYield: preferences.expectedYield,
+    sort: preferences.sort,
+    setExpectedYield: (expectedYield: string) =>
+      update((latest) => ({ ...latest, expectedYield })),
+    setSort: (sort: Preferences['sort']) =>
+      update((latest) => ({ ...latest, sort })),
+    add,
+    remove,
+    storageError,
+  }
 }
