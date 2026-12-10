@@ -10,6 +10,8 @@ import { Button } from '../../components/Button'
 import { RefreshButton } from '../../components/RefreshButton'
 import { useParams } from 'react-router'
 import { CompanyReturnLink } from '../company/CompanyReturnLink'
+import { stockSymbol } from '../../../shared/api'
+import { readFollowedIdentity } from '../watchlist/preferencesStorage'
 import type {
   AllocationHistory,
   CompanyProfile,
@@ -65,11 +67,14 @@ function CompanyDividends({ code }: { code: string }) {
     `/api/companies/${code}/profile`,
     revision,
   )
+  const [followedIdentity] = useState(() => readFollowedIdentity(code))
+  const identity = followedIdentity ?? profile.response?.data.company
   const quoteResource = useResource<Quote>(
-    `/api/quotes?codes=${code}`,
+    identity ? stockSymbol(identity) : null,
     revision,
     requestDividendQuote,
   )
+  const quoteLoading = quoteResource.loading || (!identity && profile.loading)
   const quote = quoteResource.response?.data ?? null
   const listingDate = profile.response?.data.listingDate
   const [range, setRange] = useState<HistoryRange>('5')
@@ -115,9 +120,7 @@ function CompanyDividends({ code }: { code: string }) {
   const refreshing =
     chartView === 'dividend'
       ? resource.loading ||
-        (yieldBasis === 'current'
-          ? quoteResource.loading
-          : historicalPrices.loading)
+        (yieldBasis === 'current' ? quoteLoading : historicalPrices.loading)
       : allocations.loading
   const company =
     profile.response?.data.company ??
@@ -338,7 +341,7 @@ function CompanyDividends({ code }: { code: string }) {
                 status:
                   yieldBasis === 'yearEnd'
                     ? historicalPrices.status
-                    : !quoteResource.loading && quoteResource.error
+                    : !quoteLoading && (quoteResource.error || !identity)
                       ? quote
                         ? '更新失败'
                         : '行情不可用'

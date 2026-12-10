@@ -3,12 +3,7 @@ import { createApp } from '../worker/app'
 import * as history from '../worker/services/history'
 import * as money from '../shared/money'
 import { now } from './support/context'
-import {
-  apiFetcher,
-  quoteText,
-  searchResponse,
-  failedResponse,
-} from './support/providers'
+import { apiFetcher, quoteText, failedResponse } from './support/providers'
 
 beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -29,15 +24,6 @@ describe('API error contract', () => {
   })
   it.each([
     ['/api/companies?q=', 400, 'INVALID_QUERY'],
-    ['/api/quotes?codes=bad', 400, 'INVALID_CODES'],
-    [
-      '/api/quotes?codes=' +
-        Array.from({ length: 51 }, (_, index) => String(600000 + index)).join(
-          ',',
-        ),
-      400,
-      'INVALID_CODES',
-    ],
     ['/api/companies/bad/profile', 400, 'INVALID_CODE'],
     ['/api/companies/bad/dividends', 400, 'INVALID_CODE'],
     ['/api/companies/bad/allocations', 400, 'INVALID_CODE'],
@@ -52,8 +38,34 @@ describe('API error contract', () => {
     expect(await response.json()).toEqual({ error: { code } })
   })
   it.each([
+    '',
+    'codes=601939',
+    'codes=601939&symbols=sz000001',
+    'symbols=sz000001&codes=601939',
+    'symbols=',
+    'symbols=601939',
+    'symbols=xx601939',
+    'symbols=sh601939,',
+    'symbols=sh601939&symbols=sh601398',
+    'symbols=' +
+      Array.from({ length: 51 }, (_, i) => 'sh' + (600000 + i)).join(','),
+  ])(
+    'rejects invalid quote parameters before contacting any upstream: %s',
+    async (query) => {
+      const fetcher = vi.fn(apiFetcher)
+      const response = await createApp({ fetcher }).request(
+        '/api/quotes?' + query,
+      )
+      expect(response.status).toBe(400)
+      expect(await response.json()).toEqual({
+        error: { code: 'INVALID_SYMBOLS' },
+      })
+      expect(fetcher).not.toHaveBeenCalled()
+    },
+  )
+  it.each([
     '/api/companies?q=银行',
-    '/api/quotes?codes=601939',
+    '/api/quotes?symbols=sh601939',
     '/api/companies/601939/profile',
     '/api/companies/601939/dividends',
     '/api/companies/601939/allocations',
@@ -128,30 +140,37 @@ describe('API error contract', () => {
       )
     },
   )
-  it('preserves partial company failures without server-generated messages', async () => {
+  it('preserves partial quote failures without server-generated messages', async () => {
     const app = createApp({
       now: () => now,
       fetcher: async (input) => {
         const url = new URL(String(input))
         if (url.hostname === 'qt.gtimg.cn')
           return new Response(quoteText('601939', 'CCB'))
-        if (url.searchParams.get('input') === '601398')
-          throw new Error('network down')
         return apiFetcher(input)
       },
     })
     const response = await app.request(
-      '/api/quotes?codes=601939,601398,999999,601939',
+      '/api/quotes?symbols=sh601939,sh601398,sh999999,sh601939',
     )
     expect(response.status).toBe(200)
     const body = await response.json()
-    expect(body.data.map((item: { code: string }) => item.code)).toEqual([
-      '601939',
-      '601398',
-      '999999',
+    expect(body.data.map((item: { symbol: string }) => item.symbol)).toEqual([
+      'sh601939',
+      'sh601398',
+      'sh999999',
     ])
-    expect(body.data[1].error).toEqual({ code: 'COMPANY_UNAVAILABLE' })
-    expect(body.data[2].error).toEqual({ code: 'UNSUPPORTED_COMPANY' })
+    expect(Object.keys(body.data[0]).sort()).toEqual([
+      'error',
+      'quote',
+      'symbol',
+    ])
+    expect(body.data[1]).toEqual({
+      symbol: 'sh601398',
+      quote: null,
+      error: { code: 'QUOTE_UNAVAILABLE' },
+    })
+    expect(body.data[2].error).toEqual({ code: 'QUOTE_UNAVAILABLE' })
   })
   it.each([
     () => {
@@ -168,7 +187,7 @@ describe('API error contract', () => {
             : apiFetcher(input),
         now: () => now,
       })
-      const response = await app.request('/api/quotes?codes=601939')
+      const response = await app.request('/api/quotes?symbols=sh601939')
       expect(response.status).toBe(503)
       expect(await response.json()).toEqual({
         error: { code: 'UPSTREAM_UNAVAILABLE' },
@@ -182,14 +201,11 @@ describe('API error contract', () => {
       )
     },
   )
-  it('returns 503 when all identities fail and at least one is unavailable rather than unsupported', async () => {
+  it('returns 503 when Tencent returns no usable quotes', async () => {
     const app = createApp({
-      fetcher: async (input) => {
-        if (String(input).includes('601939')) throw new Error('offline')
-        return searchResponse([])
-      },
+      fetcher: async () => new Response('v_pv_none_match="1";'),
     })
-    const response = await app.request('/api/quotes?codes=601939,999999')
+    const response = await app.request('/api/quotes?symbols=sh601939,sh999999')
     expect(response.status).toBe(503)
     expect(await response.json()).toEqual({
       error: { code: 'UPSTREAM_UNAVAILABLE' },

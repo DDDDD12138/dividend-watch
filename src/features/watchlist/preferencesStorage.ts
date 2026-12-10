@@ -1,6 +1,7 @@
 import { MAX_WATCHLIST_SIZE } from '../../../shared/api'
 import {
   defaultPreferences,
+  hasMarket,
   validYield,
   type Preferences,
   type WatchlistEntry,
@@ -100,4 +101,11 @@ export function readPreferences(): {
       error: '无法读取本地设置，当前使用默认设置；原记录未被覆盖。',
     }
   }
+}
+
+export function readFollowedIdentity(code: string) {
+  const entry = readPreferences().preferences.entries.find(
+    (item) => item.code === code,
+  )
+  return entry && hasMarket(entry) ? entry : undefined
 }

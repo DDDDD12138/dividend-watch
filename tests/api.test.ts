@@ -8,7 +8,7 @@ import type {
 import { createApp } from '../worker/app'
 import { SourceCache, type ResponseCache } from '../worker/services/cache'
 import { now, bankCompanies } from './support/context'
-import { apiFetcher, quoteText, searchResponse } from './support/providers'
+import { apiFetcher, quoteText } from './support/providers'
 class MemoryCache implements ResponseCache {
   entries = new Map<string, Response>()
   async match(key: Request) {
@@ -27,10 +27,6 @@ describe('API contracts', () => {
     })
   })
   it.each([
-    '/api/quotes',
-    '/api/quotes?codes=bad',
-    '/api/quotes?codes=601939,',
-    '/api/quotes?codes=601939&codes=601398',
     '/api/companies/xx/dividends',
     '/api/companies',
     '/api/companies?q= ',
@@ -39,12 +35,9 @@ describe('API contracts', () => {
   ])('rejects invalid input %s', async (path) => {
     expect((await app.request(path)).status).toBe(400)
   })
-  it.each(['/api/missing', '/api/quotes?codes=999999'])(
-    'reports unavailable identities and paths %s',
-    async (path) => {
-      expect((await app.request(path)).status).toBe(404)
-    },
-  )
+  it('returns 404 for unknown paths', async () => {
+    expect((await app.request('/api/missing')).status).toBe(404)
+  })
   it('returns source history without fake payout fields', async () => {
     const response = await app.request('/api/companies/601939/dividends')
     expect(response.status).toBe(200)
@@ -83,7 +76,7 @@ describe('API contracts', () => {
     })
     for (const path of [
       '/api/companies?q=银行',
-      '/api/quotes?codes=601939',
+      '/api/quotes?symbols=sh601939',
       '/api/companies/601939/dividends',
     ]) {
       const response = await failed.request(path)
@@ -91,23 +84,23 @@ describe('API contracts', () => {
       expect(await response.text()).not.toContain('upstream details')
     }
   })
-  it('requests only resolved symbols and preserves per-company failures', async () => {
+  it('requests the supplied symbols and preserves per-symbol failures', async () => {
     const fetcher = vi.fn(async (input: string | URL | Request) => {
       const url = new URL(String(input))
       if (url.hostname === 'qt.gtimg.cn') {
-        expect(url.pathname.slice(3)).toBe('sh601398,sh601939')
+        expect(url.pathname.slice(3)).toBe('sh601398,sh601939,sh999999')
         return new Response(quoteText('601939', 'CCB'))
       }
       return apiFetcher(input)
     })
     const app = createApp({ fetcher, now: () => now })
     const body = (await (
-      await app.request('/api/quotes?codes=601939,601398,999999')
+      await app.request('/api/quotes?symbols=sh601939,sh601398,sh999999')
     ).json()) as ApiResponse<QuoteItem[]>
     expect(body.data[0].quote?.name).toBe('CCB')
     expect(body.data[0].quote?.market).toBe('SH')
     expect(body.data[1].error?.code).toBe('QUOTE_UNAVAILABLE')
-    expect(body.data[2].error?.code).toBe('UNSUPPORTED_COMPANY')
+    expect(body.data[2].error?.code).toBe('QUOTE_UNAVAILABLE')
   })
   it.each([
     ['600900', 'SH'],
@@ -119,8 +112,6 @@ describe('API contracts', () => {
     async (code, market) => {
       const fetcher = vi.fn(async (input: string | URL | Request) => {
         const url = new URL(String(input))
-        if (url.hostname === 'searchapi.eastmoney.com')
-          return searchResponse([{ code, name: 'SourceName', market }])
         if (url.hostname === 'qt.gtimg.cn') {
           expect(url.pathname.slice(3)).toBe(`${market.toLowerCase()}${code}`)
           return new Response(
@@ -136,7 +127,13 @@ describe('API contracts', () => {
         throw new Error('Unexpected upstream ' + url)
       })
       const app = createApp({ fetcher, now: () => now })
-      expect((await app.request(`/api/quotes?codes=${code}`)).status).toBe(200)
+      expect(
+        (
+          await app.request(
+            `/api/quotes?symbols=${market.toLowerCase()}${code}`,
+          )
+        ).status,
+      ).toBe(200)
     },
   )
   it.each([
@@ -174,7 +171,7 @@ describe('API contracts', () => {
     )
     const app = createApp({ fetcher, cache: new MemoryCache(), now: () => now })
     await app.request('/api/companies/601939/dividends')
-    expect((await app.request('/api/quotes?codes=601939')).status).toBe(503)
+    expect((await app.request('/api/quotes?symbols=sh601939')).status).toBe(503)
     const body = (await (
       await app.request('/api/companies/601939/dividends')
     ).json()) as ApiResponse<DividendHistory>
@@ -186,7 +183,7 @@ describe('API contracts', () => {
     ).toHaveLength(1)
     expect(
       fetcher.mock.calls.filter(([url]) => String(url).includes('searchapi')),
-    ).toHaveLength(1)
+    ).toHaveLength(0)
   })
   it('normalizes quote cache keys but returns items in requested order', async () => {
     const fetcher = vi.fn(async (input: string | URL | Request) =>
@@ -195,12 +192,15 @@ describe('API contracts', () => {
         : apiFetcher(input),
     )
     const app = createApp({ fetcher, cache: new MemoryCache(), now: () => now })
-    await app.request('/api/quotes?codes=601939,601398')
+    await app.request('/api/quotes?symbols=sh601939,sh601398')
     const body = (await (
-      await app.request('/api/quotes?codes=601398,601939')
+      await app.request('/api/quotes?symbols=sh601398,sh601939')
     ).json()) as ApiResponse<QuoteItem[]>
     expect(body.meta.cache).toBe('hit')
-    expect(body.data.map((item) => item.code)).toEqual(['601398', '601939'])
+    expect(body.data.map((item) => item.symbol)).toEqual([
+      'sh601398',
+      'sh601939',
+    ])
     expect(
       fetcher.mock.calls.filter(([url]) => String(url).includes('qt.gtimg')),
     ).toHaveLength(1)
@@ -263,23 +263,55 @@ describe('cache TTL', () => {
   })
 })
 
-it('bounds identity resolution concurrency within a batch', async () => {
-  let active = 0,
-    peak = 0
-  const app = createApp({
-    fetcher: async () => {
-      active++
-      peak = Math.max(peak, active)
-      await new Promise((resolve) => setTimeout(resolve, 5))
-      active--
-      return searchResponse([])
-    },
-  })
-  const codes = Array.from({ length: 12 }, (_, index) => String(600000 + index))
+it('fetches 50 symbols in one cold Tencent request without any identity lookup', async () => {
+  const codes = Array.from({ length: 50 }, (_, index) => String(600000 + index))
+  const symbols = codes.map((code) => 'sh' + code).join(',')
+  const fetcher = vi.fn(
+    async () =>
+      new Response(codes.map((code) => quoteText(code, 'Company')).join('')),
+  )
+  const app = createApp({ fetcher, cache: new MemoryCache(), now: () => now })
+  const response = await app.request('/api/quotes?symbols=' + symbols)
+  expect(response.status).toBe(200)
   expect(
-    (await app.request(`/api/quotes?codes=${codes.join(',')}`)).status,
-  ).toBe(404)
-  expect(peak).toBe(5)
+    (await response.json()).data.map((item: QuoteItem) => item.symbol),
+  ).toEqual(symbols.split(','))
+  expect(fetcher).toHaveBeenCalledOnce()
+  expect(fetcher).toHaveBeenCalledWith(
+    new URL('https://qt.gtimg.cn/q=' + symbols),
+    expect.objectContaining({ redirect: 'manual' }),
+  )
+})
+
+it('keeps same-code symbols distinct across markets, including missing quotes', async () => {
+  const cache = new MemoryCache()
+  const text =
+    quoteText('000001', 'SZ bank', '10', '20261019161456', 'sz') +
+    quoteText('000001', 'SH index', '20')
+  const fetcher = vi.fn(async () => new Response(text))
+  const app = createApp({ fetcher, cache, now: () => now })
+  for (const symbols of [
+    ['sz000001', 'sh000001'],
+    ['sh000001', 'sz000001'],
+  ]) {
+    const body = await (
+      await app.request('/api/quotes?symbols=' + symbols.join(','))
+    ).json()
+    expect(
+      body.data.map((item: QuoteItem) => [item.symbol, item.quote?.market]),
+    ).toEqual(
+      symbols.map((symbol) => [symbol, symbol.slice(0, 2).toUpperCase()]),
+    )
+  }
+  expect(fetcher).toHaveBeenCalledOnce()
+  const missing = await (
+    await app.request('/api/quotes?symbols=sz000001,bj000001')
+  ).json()
+  expect(missing.data[1]).toMatchObject({
+    symbol: 'bj000001',
+    quote: null,
+    error: { code: 'QUOTE_UNAVAILABLE' },
+  })
 })
 
 it('does not read the previous cache namespace', async () => {

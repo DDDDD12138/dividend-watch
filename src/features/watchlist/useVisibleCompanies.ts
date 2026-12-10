@@ -1,12 +1,14 @@
 import { useState } from 'react'
-import { sameOrder } from './order'
 
 // Follow preferences are saved immediately; the covered list applies them on return.
-export function useVisibleCompanies(codes: string[], overviewOpen: boolean) {
-  const [visible, setVisible] = useState(codes)
-  if (!overviewOpen && !sameOrder(visible, codes)) {
-    setVisible(codes)
-    return codes
+export function useVisibleCompanies(
+  companies: { codes: string[]; symbolByCode: ReadonlyMap<string, string> },
+  overviewOpen: boolean,
+) {
+  const [visible, setVisible] = useState(companies)
+  if (!overviewOpen && visible !== companies) {
+    setVisible(companies)
+    return companies
   }
   return visible
 }

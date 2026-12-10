@@ -1,12 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   MAX_WATCHLIST_SIZE,
+  stockSymbol,
   type ApiResponse,
   type Company,
   type StockIdentity,
 } from '../../../shared/api'
 import { request } from '../../data/api'
-import type { Preferences } from './model'
+import { hasMarket, type Preferences } from './model'
 import { useStoredPreferences } from './useStoredPreferences'
 
 export function useCompanySearch(
@@ -68,8 +69,19 @@ export function usePreferences() {
       entries: latest.entries.filter((entry) => entry.code !== code),
     }))
   }
+  const companies = useMemo(
+    () => ({
+      symbolByCode: new Map(
+        preferences.entries
+          .filter(hasMarket)
+          .map((entry) => [entry.code, stockSymbol(entry)]),
+      ),
+      codes: preferences.entries.map((entry) => entry.code),
+    }),
+    [preferences.entries],
+  )
   return {
-    codes: preferences.entries.map((entry) => entry.code),
+    companies,
     expectedYield: preferences.expectedYield,
     sort: preferences.sort,
     setExpectedYield: (expectedYield: string) =>

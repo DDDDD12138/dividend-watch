@@ -67,22 +67,23 @@ describe('company identities', () => {
   it.each(['SH', 'SZ', 'BJ'] as const)(
     'matches %s in quotes without prefix inference',
     (market) => {
-      const company = { code: '123456', market, name: 'Identity' }
+      const code = '123456'
+      const symbol = market.toLowerCase() + code
       const text = quoteText(
-        company.code,
+        code,
         'QuoteName',
         '10',
         '20261019161456',
         market.toLowerCase(),
       )
       expect(
-        parseQuotes(text, now.toISOString(), [company])[0].quote?.market,
+        parseQuotes(text, now.toISOString(), [symbol])[0].quote?.market,
       ).toBe(market)
       expect(
         parseQuotes(
           text.replace(`v_${market.toLowerCase()}`, 'v_hk'),
           now.toISOString(),
-          [company],
+          [symbol],
         )[0].error?.code,
       ).toBe('QUOTE_UNAVAILABLE')
     },

@@ -123,46 +123,71 @@ describe('detail quote requests', () => {
   it('selects only the requested company and preserves the original quote time', async () => {
     respond([
       {
-        code: '601398',
+        symbol: 'sh601398',
         quote: { ...quote, code: '601398', price: '20.00' },
         error: null,
       },
-      { code: quote.code, quote, error: null },
+      { symbol: 'sh601939', quote, error: null },
     ])
-    const result = await requestDividendQuote(
-      '/api/quotes?codes=601939',
-      signal(),
-    )
+    const result = await requestDividendQuote('sh601939', signal())
     expect(result).toEqual({ data: quote, meta })
     expect(fetch).toHaveBeenCalledOnce()
   })
   it.each(
     [
       [],
-      [{ code: '601398', quote, error: null }],
-      [{ code: '601939', quote: { ...quote, code: '601398' }, error: null }],
+      [{ symbol: 'sh601398', quote, error: null }],
+      [{ symbol: 'sz601939', quote, error: null }],
       [
         {
-          code: '601939',
+          symbol: 'sh601939',
+          quote: { ...quote, market: 'SZ' as const },
+          error: null,
+        },
+      ],
+      [
+        {
+          symbol: 'sh601939',
+          quote: { ...quote, code: '601398' },
+          error: null,
+        },
+      ],
+      [
+        {
+          symbol: 'sh601939',
           quote: null,
           error: { code: 'QUOTE_UNAVAILABLE' as const },
         },
       ],
-      [{ code: '601939', quote, error: { code: 'INVALID_QUOTE' as const } }],
+      [
+        {
+          symbol: 'sh601939',
+          quote,
+          error: { code: 'INVALID_QUOTE' as const },
+        },
+      ],
       ...[null, '0', '0.001', 'invalid'].map((price) => [
-        { code: '601939', quote: { ...quote, price }, error: null },
+        {
+          symbol: 'sh601939',
+          quote: { ...quote, price },
+          error: null,
+        },
       ]),
       ...[null, 'invalid'].map((quoteTime) => [
-        { code: '601939', quote: { ...quote, quoteTime }, error: null },
+        {
+          symbol: 'sh601939',
+          quote: { ...quote, quoteTime },
+          error: null,
+        },
       ]),
     ].map((items) => ({ items })),
   )(
     'rejects unusable responses so the resource can retain its last success: %j',
     async ({ items }) => {
       respond(items)
-      await expect(
-        requestDividendQuote('/api/quotes?codes=601939', signal()),
-      ).rejects.toThrow('行情暂不可用')
+      await expect(requestDividendQuote('sh601939', signal())).rejects.toThrow(
+        '行情暂不可用',
+      )
     },
   )
   it('propagates HTTP failures instead of returning an empty success', async () => {
@@ -172,8 +197,8 @@ describe('detail quote requests', () => {
         { status: 502 },
       ),
     )
-    await expect(
-      requestDividendQuote('/api/quotes?codes=601939', signal()),
-    ).rejects.toThrow('数据暂不可用')
+    await expect(requestDividendQuote('sh601939', signal())).rejects.toThrow(
+      '数据暂不可用',
+    )
   })
 })

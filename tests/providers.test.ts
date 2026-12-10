@@ -3,7 +3,7 @@ import { normalizeRecord, fetchDividends } from '../worker/providers/eastmoney'
 import { parseQuotes } from '../worker/providers/tencent'
 import { request } from '../worker/providers/http'
 import { dividendRow, quoteText, eastmoneyPage } from './support/providers'
-import { now, bankCompanies } from './support/context'
+import { now } from './support/context'
 describe('source facts', () => {
   it('preserves unknown progress without translating or inventing fields', async () => {
     const raw = {
@@ -169,11 +169,12 @@ describe('pagination', () => {
   })
 })
 describe('quotes and network', () => {
+  const symbols = ['sh601939', 'sh601398']
   it('uses source names without a hardcoded company-name check', () => {
     const result = parseQuotes(
       quoteText('601939', 'XD来源新名称'),
       now.toISOString(),
-      bankCompanies,
+      symbols,
     )
     expect(result[0].quote?.name).toBe('XD来源新名称')
     expect(result[0].quote?.price).toBe('11.45')
@@ -183,23 +184,20 @@ describe('quotes and network', () => {
     const row = parseQuotes(
       quoteText('601939', '来源名称', '0', '20260230161456'),
       now.toISOString(),
-      bankCompanies,
+      symbols,
     )[0]
     expect(row.quote?.name).toBe('来源名称')
     expect(row.quote?.price).toBeNull()
     expect(row.quote?.quoteTime).toBeNull()
     expect(
-      parseQuotes(
-        quoteText() + quoteText(),
-        now.toISOString(),
-        bankCompanies,
-      )[0].quote,
+      parseQuotes(quoteText() + quoteText(), now.toISOString(), symbols)[0]
+        .quote,
     ).toBeNull()
     expect(
       parseQuotes(
         quoteText('601939', '来源名称', '11', '20990101120000'),
         now.toISOString(),
-        bankCompanies,
+        symbols,
       )[0].quote?.quoteTime,
     ).toBeNull()
   })

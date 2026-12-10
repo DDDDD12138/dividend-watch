@@ -24,8 +24,12 @@ export function WatchlistPage() {
   const { overviewCode, openOverview, closeOverview } =
     useCompanyOverviewNavigation()
   const watchlist = usePreferences()
-  const { codes: followedCodes, expectedYield, sort, storageError } = watchlist
-  const visibleCodes = useVisibleCompanies(followedCodes, overviewCode !== null)
+  const { companies, expectedYield, sort, storageError } = watchlist
+  const followedCodes = companies.codes
+  const { codes: visibleCodes, symbolByCode } = useVisibleCompanies(
+    companies,
+    overviewCode !== null,
+  )
   const [revision, setRevision] = useState(0)
   const rows = useWatchlistRows(visibleCodes, revision)
   const rowElements = useRef(new Map<string, HTMLTableRowElement>())
@@ -42,7 +46,7 @@ export function WatchlistPage() {
     (code: string) => rowElements.current.get(code) ?? null,
     [],
   )
-  const quotes = useQuotes(visibleCodes, revision)
+  const quotes = useQuotes([...symbolByCode.values()], revision)
   const [yieldInput, setYieldInput] = useState(expectedYield)
   const [addedNames, setAddedNames] = useState<Record<string, string>>({})
   const [adding, setAdding] = useState(false)
@@ -53,8 +57,8 @@ export function WatchlistPage() {
   const names = {
     ...addedNames,
     ...Object.fromEntries(
-      Object.entries(quotes.items).flatMap(([code, item]) =>
-        item.quote ? [[code, item.quote.name]] : [],
+      Object.values(quotes.items).flatMap(({ quote }) =>
+        quote ? [[quote.code, quote.name]] : [],
       ),
     ),
   }
@@ -178,21 +182,25 @@ export function WatchlistPage() {
               </tr>
             </thead>
             <tbody>
-              {codes.map((code) => (
-                <StockRow
-                  key={code}
-                  registerElement={registerElement}
-                  code={code}
-                  name={names[code]}
-                  item={quotes.items[code]}
-                  quoteLoading={quotes.items[code].loading}
-                  quoteError={quotes.items[code].error}
-                  expectedYield={expectedYield}
-                  revision={revision}
-                  onResult={rows.onResult}
-                  onOpenOverview={() => openOverview(code)}
-                />
-              ))}
+              {codes.map((code) => {
+                const symbol = symbolByCode.get(code)
+                const item = symbol ? quotes.items[symbol] : undefined
+                return (
+                  <StockRow
+                    key={code}
+                    registerElement={registerElement}
+                    code={code}
+                    name={names[code]}
+                    item={item}
+                    quoteLoading={item?.loading ?? false}
+                    quoteError={item?.error}
+                    expectedYield={expectedYield}
+                    revision={revision}
+                    onResult={rows.onResult}
+                    onOpenOverview={() => openOverview(code)}
+                  />
+                )
+              })}
             </tbody>
           </table>
         ) : (
@@ -256,6 +264,10 @@ export function WatchlistPage() {
         <CompanyOverviewDialog
           key={overviewCode}
           code={overviewCode}
+          symbol={
+            companies.symbolByCode.get(overviewCode) ??
+            symbolByCode.get(overviewCode)
+          }
           name={names[overviewCode]}
           followed={followedCodes.includes(overviewCode)}
           followLimitReached={followedCodes.length >= MAX_WATCHLIST_SIZE}

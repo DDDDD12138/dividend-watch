@@ -14,22 +14,19 @@ export class CompanyNotFound extends Error {
   override name = 'CompanyNotFound'
 }
 export function companyService({ fetcher, cache, now }: SourceDependencies) {
-  const searchSource = (query: string, signal = AbortSignal.timeout(6000)) =>
+  const searchSource = (query: string) =>
     cache.get(
       `search/${encodeURIComponent(query)}`,
       SEARCH_TTL,
-      () => searchCompanies(fetcher, query, now(), signal),
+      () => searchCompanies(fetcher, query, now(), AbortSignal.timeout(6000)),
       isCacheableSearch,
     )
-  async function resolve(
-    code: string,
-    signal = AbortSignal.timeout(6000),
-  ): Promise<Company> {
+  async function resolve(code: string): Promise<Company> {
     const { value } = await cache.get(
       `identity/${code}`,
       IDENTITY_TTL,
       async () => {
-        const { value } = await searchSource(code, signal)
+        const { value } = await searchSource(code)
         const company = value.companies.find((item) => item.code === code)
         if (!company) {
           if (value.issues.length)

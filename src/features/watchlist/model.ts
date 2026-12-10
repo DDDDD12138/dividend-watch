@@ -1,6 +1,7 @@
 import {
   type DividendHistory,
   type Market,
+  type StockIdentity,
   type Quote,
 } from '../../../shared/api'
 import { calculateMetrics, units } from '../../../shared/money'
@@ -10,6 +11,9 @@ import { isUsableQuote } from './quotes'
 export interface WatchlistEntry {
   code: string
   market: Market | null
+}
+export function hasMarket(entry: WatchlistEntry): entry is StockIdentity {
+  return entry.market !== null
 }
 export interface Preferences {
   entries: WatchlistEntry[]

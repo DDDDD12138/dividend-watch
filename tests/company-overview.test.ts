@@ -1,17 +1,16 @@
 import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { dividendHistory } from './support/domain'
 import {
   MAX_WATCHLIST_SIZE,
   type DividendHistory,
   type Quote,
 } from '../shared/api'
-import { useResource, type Resource } from '../src/data/api'
+import type { Resource } from '../src/data/api'
 import { CompanyOverview } from '../src/features/company/CompanyOverview'
 
-vi.mock('../src/data/api', () => ({ useResource: vi.fn() }))
 // Rendering tests cover content and calculation; browser checks cover the native dialog.
 vi.mock('../src/components/Modal', () => ({
   Modal: ({ children }: { children: ReactNode }) => children,
@@ -67,6 +66,8 @@ function render(
         name: company.name,
         quote,
         history,
+        profile: { loading: false, error: '网络连接失败' },
+        retryProfile: vi.fn(),
         expectedYield: '6',
         quoteLoading: false,
         quoteStatus: null,
@@ -82,11 +83,6 @@ function render(
     ),
   ).replace(/<span class="overview-unit">([¥%])<\/span>/g, '$1')
 }
-beforeEach(() => {
-  vi.mocked(useResource)
-    .mockReset()
-    .mockReturnValue({ loading: false, error: '网络连接失败' })
-})
 describe('company overview data boundaries', () => {
   it('shows transfer details without blocking valuation or the calculator', () => {
     const data = dividendHistory()
@@ -151,17 +147,18 @@ describe('company overview data boundaries', () => {
     ).not.toContain('disabled')
   })
   it('shows a business field issue without hiding the listing date or valuation', () => {
-    vi.mocked(useResource).mockReturnValue({
-      loading: false,
-      response: {
-        data: { company, listingDate: '2022-01-05', mainBusiness: null },
-        meta: {
-          ...history.response!.meta,
-          issues: [{ code: 'INVALID_MAIN_BUSINESS', field: 'MAIN_BUSINESS' }],
+    const html = render({
+      profile: {
+        loading: false,
+        response: {
+          data: { company, listingDate: '2022-01-05', mainBusiness: null },
+          meta: {
+            ...history.response!.meta,
+            issues: [{ code: 'INVALID_MAIN_BUSINESS', field: 'MAIN_BUSINESS' }],
+          },
         },
       },
     })
-    const html = render()
     expect(html).toContain('A 股上市 2022-01-05')
     expect(html).toContain('主营业务暂不可用')
     expect(html).toContain('¥80.00')

@@ -1,27 +1,26 @@
 import { SourceDataError } from './errors'
-import type { Company, Issue, QuoteItem } from '../../shared/api'
+import type { Market, Issue, QuoteItem } from '../../shared/api'
 import { InvalidAmount, decimal, units } from '../../shared/money'
 import { date, readBytes, request, type Fetcher } from './http'
 export function parseQuotes(
   body: string,
   fetchedAt: string,
-  companies: Company[],
+  symbols: string[],
 ): QuoteItem[] {
   const matches = [...body.matchAll(/v_((?:sh|sz|bj)\d{6})="([^"]*)"/g)]
-  return companies.map((company): QuoteItem => {
-    const { code, market } = company
-    const symbol = `${market.toLowerCase()}${code}`
+  return symbols.map((symbol): QuoteItem => {
+    const code = symbol.slice(2)
     const rows = matches.filter((match) => match[1] === symbol)
     if (rows.length !== 1)
       return {
-        code,
+        symbol,
         quote: null,
         error: { code: 'QUOTE_UNAVAILABLE' },
       }
     const fields = rows[0][2].split('~')
     if (fields.length < 31 || fields[2] !== code || !fields[1]?.trim())
       return {
-        code,
+        symbol,
         quote: null,
         error: { code: 'INVALID_QUOTE' },
       }
@@ -63,10 +62,10 @@ export function parseQuotes(
       issues.push({ code: 'INVALID_QUOTE_TIME' })
     }
     return {
-      code,
+      symbol,
       quote: {
         code,
-        market,
+        market: symbol.slice(0, 2).toUpperCase() as Market,
         name: fields[1].trim(),
         currency: 'CNY',
         price,
@@ -80,11 +79,11 @@ export function parseQuotes(
 export async function fetchQuotes(
   fetcher: Fetcher,
   now: Date,
-  companies: Company[],
+  symbols: string[],
 ) {
   const response = await request(
     fetcher,
-    `https://qt.gtimg.cn/q=${companies.map(({ market, code }) => `${market.toLowerCase()}${code}`).join(',')}`,
+    `https://qt.gtimg.cn/q=${symbols.join(',')}`,
     AbortSignal.timeout(5000),
     5000,
     'tencent',
@@ -101,7 +100,7 @@ export async function fetchQuotes(
     })
   }
   return {
-    items: parseQuotes(text, now.toISOString(), companies),
+    items: parseQuotes(text, now.toISOString(), symbols),
     fetchedAt: now.toISOString(),
   }
 }

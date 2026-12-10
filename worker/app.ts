@@ -14,12 +14,12 @@ import {
   InvalidInput,
   searchQuery,
   stockCode,
-  stockCodes,
+  stockSymbols,
 } from './validation'
 
 const errorStatus = {
   INVALID_QUERY: 400,
-  INVALID_CODES: 400,
+  INVALID_SYMBOLS: 400,
   INVALID_CODE: 400,
   UNSUPPORTED_COMPANY: 404,
   NOT_FOUND: 404,
@@ -42,7 +42,7 @@ export function createApp(
   const cache = new SourceCache(options.cache, now)
   const companies = companyService({ fetcher, cache, now })
   const dependencies = { companies, cache, fetcher, now }
-  const quotes = quoteService(dependencies)
+  const quotes = quoteService({ cache, fetcher, now })
   const yearEndPrices = yearEndPriceService(dependencies)
   const profiles = profileService(dependencies)
   const dividends = dividendService(dependencies)
@@ -60,7 +60,7 @@ export function createApp(
     c.json(await companies.search(searchQuery(c.req.queries('q')))),
   )
   app.get('/api/quotes', async (c) =>
-    c.json(await quotes.get(stockCodes(c.req.queries('codes')))),
+    c.json(await quotes.get(stockSymbols(c.req.queries()))),
   )
   app.get('/api/companies/:code/year-end-prices', async (c) =>
     c.json(

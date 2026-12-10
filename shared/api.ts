@@ -1,6 +1,6 @@
 export type ApiErrorCode =
   | 'INVALID_QUERY'
-  | 'INVALID_CODES'
+  | 'INVALID_SYMBOLS'
   | 'INVALID_CODE'
   | 'UNSUPPORTED_COMPANY'
   | 'NOT_FOUND'
@@ -12,11 +12,7 @@ export interface ApiError {
 export interface ApiFailure {
   error: ApiError
 }
-export type QuoteErrorCode =
-  | 'UNSUPPORTED_COMPANY'
-  | 'COMPANY_UNAVAILABLE'
-  | 'QUOTE_UNAVAILABLE'
-  | 'INVALID_QUOTE'
+export type QuoteErrorCode = 'QUOTE_UNAVAILABLE' | 'INVALID_QUOTE'
 export interface Issue {
   code: string
   field?: string
@@ -38,6 +34,9 @@ export interface StockIdentity {
   code: string
   market: Market
 }
+export function stockSymbol({ market, code }: StockIdentity): string {
+  return market.toLowerCase() + code
+}
 export interface Company extends StockIdentity {
   name: string
 }
@@ -54,7 +53,7 @@ export interface Quote extends Company {
   issues: Issue[]
 }
 export interface QuoteItem {
-  code: string
+  symbol: string
   quote: Quote | null
   error: { code: QuoteErrorCode } | null
 }
@@ -136,7 +135,7 @@ export interface AllocationHistory {
     completeFetch: boolean
   }
 }
-/** Follow limit, and the most codes one `/api/quotes` request may carry. */
+/** Follow limit, and the most symbols one `/api/quotes` request may carry. */
 export const MAX_WATCHLIST_SIZE = 50
 
 /** Unadjusted close of the last available trading day within a completed year. */

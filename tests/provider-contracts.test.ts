@@ -228,10 +228,10 @@ describe('captured provider contracts', () => {
       {},
       'tencent/quotes.gb18030.bin',
     )
-    expect(await fetchQuotes(fetcher, capturedAt, [bankCompanies[0]])).toEqual({
+    expect(await fetchQuotes(fetcher, capturedAt, ['sh601939'])).toEqual({
       items: [
         {
-          code: '601939',
+          symbol: 'sh601939',
           quote: {
             ...bankCompanies[0],
             currency: 'CNY',

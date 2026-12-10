@@ -92,7 +92,7 @@ describe('independent dividend detail views', () => {
       },
     })
     vi.mocked(useResource).mockImplementation((path) =>
-      path?.startsWith('/api/quotes?')
+      path === 'sh601939'
         ? {
             loading: false,
             response: {
@@ -106,7 +106,19 @@ describe('independent dividend detail views', () => {
               meta: annual.response!.meta,
             },
           }
-        : { loading: false },
+        : path?.endsWith('/profile')
+          ? {
+              loading: false,
+              response: {
+                data: {
+                  company: bankCompanies[0],
+                  listingDate: null,
+                  mainBusiness: null,
+                },
+                meta: annual.response!.meta,
+              },
+            }
+          : { loading: false },
     )
     const html = renderPage()
     expect(html).toContain('¥10.00')
@@ -123,9 +135,7 @@ describe('independent dividend detail views', () => {
     expect(currentYear).toBeDefined()
     expect(currentYear).not.toContain('year-yield')
     expect(
-      vi
-        .mocked(useResource)
-        .mock.calls.filter(([path]) => path?.startsWith('/api/quotes?')),
+      vi.mocked(useResource).mock.calls.filter(([path]) => path === 'sh601939'),
     ).toHaveLength(1)
   })
   it.each([{ loading: true }, { loading: false, error: '分红来源暂不可用' }])(

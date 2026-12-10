@@ -1,5 +1,6 @@
-import type { ComponentProps } from 'react'
-import { useDividends } from '../../data/api'
+import { useState, type ComponentProps } from 'react'
+import { stockSymbol, type CompanyProfile } from '../../../shared/api'
+import { useDividends, useResource } from '../../data/api'
 import { dividendStatusFor } from '../dividends/model'
 import { quoteStatusFor } from '../watchlist/quotes'
 import { useQuotes } from '../watchlist/useQuotes'
@@ -19,10 +20,23 @@ type Props = Pick<
 >
 
 // Requests and trial state live with the dialog, independently of list membership.
-export function CompanyOverviewDialog({ code, name, ...props }: Props) {
+export function CompanyOverviewDialog({
+  code,
+  name,
+  symbol,
+  ...props
+}: Props & { symbol?: string }) {
   const history = useDividends(code, 0)
-  const quotes = useQuotes([code], 0)
-  const item = quotes.items[code]
+  const [revision, setRevision] = useState(0)
+  const profile = useResource<CompanyProfile>(
+    `/api/companies/${code}/profile`,
+    revision,
+  )
+  const company = profile.response?.data.company
+  const quoteSymbol = symbol ?? (company && stockSymbol(company))
+  const quotes = useQuotes(quoteSymbol ? [quoteSymbol] : [], 0)
+  const item = quoteSymbol ? quotes.items[quoteSymbol] : undefined
+  const loading = quotes.loading || (!quoteSymbol && profile.loading)
   const quote = item?.quote
   return (
     <CompanyOverview
@@ -31,8 +45,10 @@ export function CompanyOverviewDialog({ code, name, ...props }: Props) {
       quote={quote ?? null}
       history={history}
       {...props}
-      quoteLoading={quotes.loading}
-      quoteStatus={quoteStatusFor(item, quotes.loading, quotes.error)}
+      profile={profile}
+      retryProfile={() => setRevision((value) => value + 1)}
+      quoteLoading={loading}
+      quoteStatus={quoteStatusFor(item, loading, quotes.error)}
       dividendStatus={dividendStatusFor(history)}
     />
   )

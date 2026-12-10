@@ -11,7 +11,7 @@ import {
 import { calculateMetrics, calculateTargetPrice } from '../../../shared/money'
 import { Button } from '../../components/Button'
 import { Modal } from '../../components/Modal'
-import { useResource, type Resource } from '../../data/api'
+import type { Resource } from '../../data/api'
 import { percent, timeLabel } from '../../lib/format'
 import { marketNames } from '../dividends/model'
 import { DividendNotices } from '../dividends/DividendNotices'
@@ -23,6 +23,8 @@ interface Props {
   code: string
   name?: string
   quote: Quote | null
+  profile: Resource<CompanyProfile>
+  retryProfile: () => void
   history: Resource<DividendHistory>
   expectedYield: string
   quoteLoading: boolean
@@ -75,6 +77,8 @@ export function CompanyOverview({
   name,
   quote,
   history,
+  profile,
+  retryProfile,
   expectedYield,
   quoteLoading,
   quoteStatus,
@@ -87,11 +91,6 @@ export function CompanyOverview({
   onClose,
 }: Props) {
   const location = useLocation()
-  const [revision, setRevision] = useState(0)
-  const profile = useResource<CompanyProfile>(
-    `/api/companies/${code}/profile`,
-    revision,
-  )
   const title = useRef<HTMLHeadingElement>(null)
   const data = profile.response?.data
   const company = data?.company ?? quote
@@ -158,7 +157,7 @@ export function CompanyOverview({
               <Button
                 variant="text"
                 loading={profile.loading}
-                onClick={() => setRevision((value) => value + 1)}
+                onClick={retryProfile}
               >
                 重试
               </Button>

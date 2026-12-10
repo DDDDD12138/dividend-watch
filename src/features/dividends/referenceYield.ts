@@ -1,26 +1,22 @@
-import type {
-  AnnualDividend,
-  Quote,
-  QuoteItem,
-  YearEndPrice,
-} from '../../../shared/api'
+import { stockSymbol } from '../../../shared/api'
+import type { AnnualDividend, Quote, YearEndPrice } from '../../../shared/api'
 import { calculateReferenceYield } from '../../../shared/money'
-import { request } from '../../data/api'
 import { percent } from '../../lib/format'
-import { isUsableQuote } from '../watchlist/quotes'
+import { isUsableQuote, requestQuotes } from '../watchlist/quotes'
 import { issueText } from './model'
 
-// Treat per-company failures like request failures so useResource retains only
-// the last successful quote for this exact URL, including its original time.
-export async function requestDividendQuote(path: string, signal: AbortSignal) {
-  const code = new URL(path, 'https://local.invalid').searchParams.get('codes')
-  const response = await request<QuoteItem[]>(path, signal)
-  const item = response.data.find((item) => item.code === code)
+// Throw on an unusable result so useResource retains the last valid price for this symbol.
+export async function requestDividendQuote(
+  symbol: string,
+  signal: AbortSignal,
+) {
+  const response = await requestQuotes([symbol], signal)
+  const item = response.data.find((item) => item.symbol === symbol)
   const quote = item?.quote
   if (
     item?.error ||
     !isUsableQuote(quote) ||
-    quote.code !== code ||
+    stockSymbol(quote) !== symbol ||
     !Number.isFinite(Date.parse(quote.quoteTime))
   )
     throw new Error('行情暂不可用')
