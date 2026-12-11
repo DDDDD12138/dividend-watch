@@ -92,6 +92,11 @@ export interface AnnualDividend {
   /** Informational notices that do not block cash calculations. */
   notices: DividendNotice[]
 }
+export interface DividendSummary {
+  code: string
+  years: { year: number; amount: string | null }[]
+  referenceDividend: DividendHistory['referenceDividend']
+}
 export interface DividendHistory {
   code: string
   source: 'eastmoney'

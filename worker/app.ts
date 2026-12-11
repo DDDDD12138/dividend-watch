@@ -73,6 +73,9 @@ export function createApp(
   app.get('/api/companies/:code/profile', async (c) =>
     c.json(await profiles.get(stockCode(c.req.param('code')))),
   )
+  app.get('/api/companies/:code/dividend-summary', async (c) =>
+    c.json(await dividends.summary(stockCode(c.req.param('code')))),
+  )
   app.get('/api/companies/:code/dividends', async (c) =>
     c.json(await dividends.get(stockCode(c.req.param('code')))),
   )

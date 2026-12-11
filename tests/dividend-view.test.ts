@@ -4,7 +4,6 @@ import {
   dividendHistory,
   dividendRecord,
 } from './support/domain'
-import { recentYears } from '../src/features/watchlist/model'
 import { allocationView } from '../src/features/dividends/allocationModel'
 import {
   historyView,
@@ -20,7 +19,7 @@ import type {
 } from '../shared/api'
 const history = dividendHistory
 it.each(['2001-01-01T00:00:00Z', '2040-01-01T00:00:00Z'])(
-  'uses server calendar years across both charts and the homepage despite device time %s',
+  'uses server calendar years across both detail charts despite device time %s',
   (deviceTime) => {
     const data = history()
     data.referenceDividend = {
@@ -36,9 +35,6 @@ it.each(['2001-01-01T00:00:00Z', '2040-01-01T00:00:00Z'])(
     vi.useFakeTimers()
     vi.setSystemTime(deviceTime)
     try {
-      expect(recentYears(data).map((point) => point.year)).toEqual([
-        2022, 2023, 2024, 2025, 2026,
-      ])
       const view = historyView(data, '5')
       expect(view.chart.map((group) => group.year)).toEqual([
         2022, 2023, 2024, 2025, 2026,

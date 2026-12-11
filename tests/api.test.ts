@@ -3,12 +3,18 @@ import type {
   ApiResponse,
   Company,
   DividendHistory,
+  DividendSummary,
   QuoteItem,
 } from '../shared/api'
 import { createApp } from '../worker/app'
 import { SourceCache, type ResponseCache } from '../worker/services/cache'
 import { now, bankCompanies } from './support/context'
-import { apiFetcher, quoteText } from './support/providers'
+import {
+  apiFetcher,
+  dividendRow,
+  eastmoneyPage,
+  quoteText,
+} from './support/providers'
 class MemoryCache implements ResponseCache {
   entries = new Map<string, Response>()
   async match(key: Request) {
@@ -28,6 +34,7 @@ describe('API contracts', () => {
   })
   it.each([
     '/api/companies/xx/dividends',
+    '/api/companies/xx/dividend-summary',
     '/api/companies',
     '/api/companies?q= ',
     '/api/companies?q=a&q=b',
@@ -349,4 +356,116 @@ it('recomputes the dividend reference year after Shanghai midnight with cached s
   expect(after.meta.cache).toBe('hit')
   expect(after.meta.fetchedAt).toBe(before.meta.fetchedAt)
   expect(fetcher).toHaveBeenCalledOnce()
+})
+
+describe('five-year dividend summary', () => {
+  const path = '/api/companies/601939/dividend-summary'
+
+  it('requests the report window, caches just the summary and rolls over at Shanghai New Year', async () => {
+    let at = new Date('2026-12-31T15:59:59Z')
+    const cache = new MemoryCache()
+    const filters: (string | null)[] = []
+    const fetcher = vi.fn(async (input: string | URL | Request) => {
+      const filter = new URL(String(input)).searchParams.get('filter')
+      filters.push(filter)
+      if (filter === '(SECURITY_CODE="601939")') return apiFetcher(input)
+      return eastmoneyPage([
+        dividendRow({ REPORT_DATE: '2023-12-31', PRETAX_BONUS_RMB: 4 }),
+        dividendRow({ PRETAX_BONUS_RMB: 0 }),
+        dividendRow({ REPORT_DATE: '2026-06-30', IT_RATIO: 1 }),
+      ])
+    })
+    const app = createApp({ now: () => at, cache, fetcher })
+    const read = async () =>
+      (await (await app.request(path)).json()) as ApiResponse<DividendSummary>
+    const first = await read()
+    expect(Object.keys(first.data).sort()).toEqual([
+      'code',
+      'referenceDividend',
+      'years',
+    ])
+    expect(first.data.years).toEqual([
+      { year: 2021, amount: null },
+      { year: 2022, amount: null },
+      { year: 2023, amount: '0.4' },
+      { year: 2024, amount: null },
+      { year: 2025, amount: '0' },
+    ])
+    expect(first.data.referenceDividend).toMatchObject({
+      fiscalYear: 2025,
+      cashPerShare: '0',
+      notices: [{ code: 'SHARE_BASIS_CHANGED' }],
+    })
+    expect(first.meta.cache).toBe('miss')
+    expect((await read()).meta.cache).toBe('hit')
+    expect(fetcher).toHaveBeenCalledOnce()
+    const entry = await [...cache.entries.values()][0].clone().json()
+    expect(entry.value.data).toEqual(first.data)
+    expect(JSON.stringify(entry)).not.toContain('"records"')
+    const detail = await (
+      await app.request('/api/companies/601939/dividends')
+    ).json()
+    expect(detail.data.records).toHaveLength(1)
+    at = new Date('2026-12-31T16:00:00Z')
+    const next = await read()
+    expect(next.meta.cache).toBe('miss')
+    expect(next.data.years.map((y) => y.year)).toEqual([
+      2022, 2023, 2024, 2025, 2026,
+    ])
+    expect(next.data.referenceDividend.fiscalYear).toBe(2026)
+    expect(filters).toEqual([
+      `(SECURITY_CODE="601939")(REPORT_DATE>='2021-01-01')`,
+      '(SECURITY_CODE="601939")',
+      `(SECURITY_CODE="601939")(REPORT_DATE>='2022-01-01')`,
+    ])
+  })
+
+  it.each(['unassigned', 'incomplete page'] as const)(
+    'keeps totals unknown and retries when the source has an %s',
+    async (reason) => {
+      const fetcher = vi.fn(async (input: string | URL | Request) => {
+        if (reason === 'unassigned')
+          return eastmoneyPage([
+            dividendRow(),
+            dividendRow({ REPORT_DATE: null }),
+          ])
+        if (new URL(String(input)).searchParams.get('pageNumber') === '1')
+          return eastmoneyPage([dividendRow()], 2, 2)
+        return new Response(null, { status: 503 })
+      })
+      const app = createApp({
+        now: () => now,
+        cache: new MemoryCache(),
+        fetcher,
+      })
+      for (let i = 0; i < 2; i++) {
+        const body = await (await app.request(path)).json()
+        expect(body.meta.cache).toBe('miss')
+        expect(body.data.years).toHaveLength(5)
+        expect(
+          body.data.years.every(
+            (point: { amount: string | null }) => point.amount === null,
+          ),
+        ).toBe(true)
+        expect(body.data.referenceDividend.cashPerShare).toBeNull()
+        expect(body.data.referenceDividend.issues).toContainEqual({
+          code: 'INCOMPLETE_FETCH',
+        })
+      }
+    },
+  )
+  it('returns five unknown amounts for an empty report window', async () => {
+    const app = createApp({
+      now: () => now,
+      fetcher: async () =>
+        Response.json({ success: false, result: null, code: 9201 }),
+    })
+    const body = await (await app.request(path)).json()
+    expect(body.data.years).toEqual(
+      [2021, 2022, 2023, 2024, 2025].map((year) => ({ year, amount: null })),
+    )
+    expect(body.data.referenceDividend.issues).toEqual([
+      { code: 'MISSING_REFERENCE_YEAR' },
+    ])
+  })
 })

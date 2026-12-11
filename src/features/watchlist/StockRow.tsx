@@ -1,7 +1,7 @@
 import { LoaderCircle } from 'lucide-react'
 import { useCallback, useEffect } from 'react'
 import { Button } from '../../components/Button'
-import { metricsFor, recentYears } from './model'
+import { metricsFor } from './model'
 import { percent, timeLabel } from '../../lib/format'
 import { Link } from 'react-router'
 import { useWatchlistDividends } from './useWatchlistDividends'
@@ -45,7 +45,8 @@ export function StockRow({
   const data = history.response?.data
   const quote = item?.quote
   const companyName = quote?.name ?? name ?? code
-  const metrics = metricsFor(data, quote, expectedYield)
+  const reference = data?.referenceDividend
+  const metrics = metricsFor(reference?.cashPerShare, quote, expectedYield)
   const referenceYield = metrics?.referenceYield
   const loading = history.loading || quoteLoading
   useEffect(() => {
@@ -56,9 +57,8 @@ export function StockRow({
       yield: referenceYield,
     })
   }, [code, companyName, revision, loading, referenceYield, onResult])
-  const years = data ? recentYears(data) : []
+  const years = data?.years ?? []
   const max = Math.max(...years.map((year) => Number(year.amount ?? 0)), 0)
-  const reference = data?.referenceDividend
   const price = isUsableQuote(quote) ? quote.price : null
   const dividendStatus = dividendStatusFor(history)
   const missingDividend =

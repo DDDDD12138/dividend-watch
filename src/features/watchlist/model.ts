@@ -1,11 +1,5 @@
-import {
-  type DividendHistory,
-  type Market,
-  type StockIdentity,
-  type Quote,
-} from '../../../shared/api'
+import type { Market, StockIdentity, Quote } from '../../../shared/api'
 import { calculateMetrics, units } from '../../../shared/money'
-import { historyYears } from '../../lib/historyYears'
 import { isUsableQuote } from './quotes'
 
 export interface WatchlistEntry {
@@ -34,12 +28,12 @@ export function validYield(value: string): boolean {
   }
 }
 export function metricsFor(
-  history: DividendHistory | undefined,
+  cashPerShare: string | null | undefined,
   quote: Quote | null | undefined,
   expectedYield: string,
 ) {
   return calculateMetrics(
-    history?.referenceDividend.cashPerShare ?? null,
+    cashPerShare ?? null,
     isUsableQuote(quote) ? quote.price : null,
     expectedYield,
   )
@@ -50,16 +44,4 @@ export function compareYields(a: string | undefined, b: string | undefined) {
   const left = units(a),
     right = units(b)
   return left === right ? 0 : left > right ? -1 : 1
-}
-export function recentYears(history: DividendHistory) {
-  return historyYears('5', [], history.referenceDividend.fiscalYear).map(
-    (year) => {
-      return {
-        year,
-        amount:
-          history.annualSummaries.find((item) => item.fiscalYear === year)
-            ?.implementedTotal ?? null,
-      }
-    },
-  )
 }

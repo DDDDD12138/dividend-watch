@@ -15,7 +15,9 @@ export interface YearGroup {
   records: EastmoneyDividend[]
 }
 export const marketNames = { SH: '沪市', SZ: '深市', BJ: '北交所' }
-export function dividendStatusFor(history: Resource<DividendHistory>) {
+export function dividendStatusFor(
+  history: Resource<Pick<DividendHistory, 'referenceDividend'>>,
+) {
   if (history.error) return history.response ? '更新失败' : '分红加载失败'
   const issue = history.response?.data.referenceDividend.issues[0]
   return issue ? issueText(issue) : null

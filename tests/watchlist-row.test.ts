@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router'
 import { expect, it, vi } from 'vitest'
-import { dividendHistory } from './support/domain'
+import type { DividendSummary } from '../shared/api'
 import { useWatchlistDividends } from '../src/features/watchlist/useWatchlistDividends'
 import { StockRow } from '../src/features/watchlist/StockRow'
 import { bankCompanies, now } from './support/context'
@@ -10,6 +10,26 @@ import { bankCompanies, now } from './support/context'
 vi.mock('../src/features/watchlist/useWatchlistDividends', () => ({
   useWatchlistDividends: vi.fn(),
 }))
+
+function dividendSummary(): DividendSummary {
+  return {
+    code: '601939',
+    years: [
+      { year: 2021, amount: null },
+      { year: 2022, amount: '0' },
+      { year: 2023, amount: null },
+      { year: 2024, amount: '0.4' },
+      { year: 2025, amount: '0.3' },
+    ],
+    referenceDividend: {
+      fiscalYear: 2025,
+      cashPerShare: '0.3',
+      basis: 'eastmoney_implemented_sum',
+      issues: [],
+      notices: [],
+    },
+  }
+}
 
 function renderRow(quoteLoading = false) {
   return renderToStaticMarkup(
@@ -54,7 +74,7 @@ it.each([
 ])(
   'keeps values visible and marks the row busy until both requests finish (dividends: %s, quotes: %s)',
   (historyLoading, quoteLoading) => {
-    const data = dividendHistory()
+    const data = dividendSummary()
     vi.mocked(useWatchlistDividends).mockReturnValue({
       loading: historyLoading,
       response: {
@@ -73,6 +93,7 @@ it.each([
     expect(html).toContain('class="row-refresh"')
     expect(html.includes('aria-label="更新中"')).toBe(loading)
     expect(html).not.toContain('更新中</span>')
+    expect(html).toContain('2021年：未知；2022年：0元每股')
     expect(html).toContain('¥10.00')
     expect(html).toContain('¥0.3')
     expect(html).toContain('3.00%')
@@ -80,7 +101,7 @@ it.each([
 )
 
 it('shows a concise refresh failure while keeping valuation and fetch time available', () => {
-  const data = dividendHistory()
+  const data = dividendSummary()
   vi.mocked(useWatchlistDividends).mockReturnValue({
     loading: false,
     error: '网络连接失败',
@@ -114,10 +135,7 @@ it('does not substitute data from another company or year on the first failed re
   expect(html).toContain('class="yield-value">—</strong>')
 })
 it('shows share changes as information while keeping cash, yield and target visible', () => {
-  const data = dividendHistory()
-  data.records.find(
-    (record) => record.reportDate === '2025-12-31',
-  )!.transferRatio = '1'
+  const data = dividendSummary()
   data.referenceDividend.notices = [{ code: 'SHARE_BASIS_CHANGED' }]
   vi.mocked(useWatchlistDividends).mockReturnValue({
     loading: false,
@@ -146,7 +164,7 @@ it.each([
 ])(
   'uses the same reason in the visible status and explanation for %s',
   (scenario, message) => {
-    const data = dividendHistory()
+    const data = dividendSummary()
     data.referenceDividend.cashPerShare = null
     data.referenceDividend.issues = [
       {

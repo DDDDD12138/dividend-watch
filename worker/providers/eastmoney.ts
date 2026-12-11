@@ -108,7 +108,12 @@ export async function fetchDividends(
   fetcher: Fetcher,
   code: string,
   now: Date,
+  firstFiscalYear?: number,
 ): Promise<EastmoneyResult> {
+  const period =
+    firstFiscalYear === undefined
+      ? ''
+      : `(REPORT_DATE>='${firstFiscalYear}-01-01')`
   const page = await fetchEastmoneyPages(
     fetcher,
     eastmoneyUrl,
@@ -117,7 +122,7 @@ export async function fetchDividends(
       columns: 'ALL',
       source: 'WEB',
       client: 'WEB',
-      filter: `(SECURITY_CODE="${code}")`,
+      filter: `(SECURITY_CODE="${code}")${period}`,
     },
     now,
   )

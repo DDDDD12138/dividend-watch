@@ -1,6 +1,7 @@
 import type {
   AnnualDividend,
   DividendHistory,
+  DividendSummary,
   EastmoneyDividend,
   Issue,
 } from '../../shared/api'
@@ -114,4 +115,16 @@ export function buildHistory(
       completeFetch: input.completeFetch,
     },
   }
+}
+
+export function buildDividendSummary(
+  { code, annualSummaries, referenceDividend }: DividendHistory,
+  firstYear: number,
+): DividendSummary {
+  const years: DividendSummary['years'] = []
+  for (let year = firstYear; year <= referenceDividend.fiscalYear; year++) {
+    const annual = annualSummaries.find((item) => item.fiscalYear === year)
+    years.push({ year, amount: annual?.implementedTotal ?? null })
+  }
+  return { code, years, referenceDividend }
 }
