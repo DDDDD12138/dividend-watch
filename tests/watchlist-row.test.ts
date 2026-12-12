@@ -118,6 +118,7 @@ it.each([
     expect(html).toContain('¥10.00')
     expect(html).toContain('¥0.3')
     expect(html).toContain('3.00%')
+    expect(html).toContain('45.5%')
   },
 )
 

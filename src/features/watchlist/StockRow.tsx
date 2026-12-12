@@ -2,7 +2,7 @@ import { LoaderCircle } from 'lucide-react'
 import { memo, useCallback } from 'react'
 import { Button } from '../../components/Button'
 import type { stockRowData } from './model'
-import { percent, timeLabel } from '../../lib/format'
+import { percent, percentOneDecimal, timeLabel } from '../../lib/format'
 import { Link } from 'react-router'
 import { dividendStatusFor, issueText } from '../dividends/model'
 import { DividendNotices } from '../dividends/DividendNotices'
@@ -205,7 +205,7 @@ export const StockRow = memo(function StockRow({
           ) : (
             <>
               <span className="gap-label">需下跌 </span>
-              <strong>{percent(requiredDrop, 1)}</strong>
+              <strong>{percentOneDecimal(requiredDrop)}</strong>
             </>
           )
         ) : (
