@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router'
 import { expect, it, vi } from 'vitest'
 import type { DividendSummary } from '../shared/api'
 import type { Resource } from '../src/data/api'
-import { metricsFor } from '../src/features/watchlist/model'
+import { stockRowData } from '../src/features/watchlist/model'
 import { StockRow } from '../src/features/watchlist/StockRow'
 import { bankCompanies, now } from './support/context'
 
@@ -28,14 +28,20 @@ function dividendSummary(): DividendSummary {
   }
 }
 
-function renderRow(summary: Resource<DividendSummary>, quoteLoading = false) {
-  const quote = {
-    ...bankCompanies[0],
-    price: '10',
-    quoteTime: now.toISOString(),
-    currency: 'CNY' as const,
-    issues: [],
-  }
+const quote = {
+  ...bankCompanies[0],
+  price: '10',
+  quoteTime: now.toISOString(),
+  currency: 'CNY' as const,
+  issues: [],
+}
+
+const loadedQuote = { loading: false, failed: false, quote }
+
+function renderRow(
+  summary: Resource<DividendSummary>,
+  item: Parameters<typeof stockRowData>[1] = loadedQuote,
+) {
   return renderToStaticMarkup(
     createElement(
       MemoryRouter,
@@ -47,22 +53,37 @@ function renderRow(summary: Resource<DividendSummary>, quoteLoading = false) {
           'tbody',
           {},
           createElement(StockRow, {
-            summary,
+            ...stockRowData(summary, item, '5.5'),
             code: '601939',
             name: quote.name,
-            metrics: metricsFor(
-              summary.response?.data.referenceDividend.cashPerShare,
-              quote,
-              '5.5',
-            ),
             onOpenOverview: vi.fn(),
-            item: { loading: quoteLoading, failed: false, quote },
           }),
         ),
       ),
     ),
   )
 }
+
+it('keeps every row prop shallowly equal when another company updates', () => {
+  const summary: Resource<DividendSummary> = {
+    loading: false,
+    response: {
+      data: dividendSummary(),
+      meta: {
+        source: 'eastmoney',
+        fetchedAt: now.toISOString(),
+        cache: 'miss',
+        issues: [],
+      },
+    },
+  }
+  const before = stockRowData(summary, loadedQuote, '5.5')
+  const after = stockRowData({ ...summary }, { ...loadedQuote }, '5.5')
+  for (const key of Object.keys(before) as (keyof typeof before)[]) {
+    expect(after[key], key).toBe(before[key])
+  }
+  expect(stockRowData(summary, loadedQuote, '6').targetPrice).toBe('5.00')
+})
 
 it.each([
   [true, false],
@@ -86,7 +107,7 @@ it.each([
           },
         },
       },
-      quoteLoading,
+      { ...loadedQuote, loading: quoteLoading },
     )
     const loading = summaryLoading || quoteLoading
     expect(html).toContain(`<tr aria-busy="${loading}">`)
@@ -99,6 +120,21 @@ it.each([
     expect(html).toContain('3.00%')
   },
 )
+
+it('shows quote failures independently while dividends are loading', () => {
+  const summary = { loading: true }
+  const failed = { ...loadedQuote, failed: true }
+  const stale = renderRow(summary, failed)
+  expect(stale).toContain('¥10.00')
+  expect(stale).toContain('更新失败')
+  expect(stale).not.toContain('分红加载失败')
+  expect(renderRow(summary, { ...failed, quote: null })).toContain(
+    '行情暂不可用',
+  )
+  expect(renderRow(summary, { ...failed, loading: true })).not.toContain(
+    '更新失败',
+  )
+})
 
 it('shows a concise refresh failure while keeping valuation and fetch time available', () => {
   const data = dividendSummary()

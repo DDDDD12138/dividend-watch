@@ -1,32 +1,35 @@
 import { LoaderCircle } from 'lucide-react'
-import { useCallback } from 'react'
+import { memo, useCallback } from 'react'
 import { Button } from '../../components/Button'
-import type { metricsFor } from './model'
+import type { stockRowData } from './model'
 import { percent, timeLabel } from '../../lib/format'
 import { Link } from 'react-router'
-import type { Resource } from '../../data/api'
-import type { DividendSummary } from '../../../shared/api'
 import { dividendStatusFor, issueText } from '../dividends/model'
 import { DividendNotices } from '../dividends/DividendNotices'
 import { dividendNoticeText } from '../dividends/dividendNoticeContent'
-import { isUsableQuote, quoteStatusFor, type WatchlistQuote } from './quotes'
+import { isUsableQuote, quoteStatusFor } from './quotes'
 
-interface Props {
+type Props = ReturnType<typeof stockRowData> & {
   registerElement?: (code: string, element: HTMLTableRowElement) => () => void
   code: string
-  summary: Resource<DividendSummary>
   name: string
-  item?: WatchlistQuote & { loading: boolean; error?: string }
-  metrics: ReturnType<typeof metricsFor>
-  onOpenOverview: () => void
+  onOpenOverview: (code: string) => void
 }
-export function StockRow({
+export const StockRow = memo(function StockRow({
   registerElement,
   code,
-  summary,
   name,
-  item,
-  metrics,
+  dividendResponse,
+  dividendLoading,
+  dividendError,
+  quote,
+  quoteLoading,
+  quoteFailed,
+  quoteError,
+  referenceYield,
+  targetPrice,
+  reached,
+  requiredDrop,
   onOpenOverview,
 }: Props) {
   const ref = useCallback(
@@ -35,27 +38,34 @@ export function StockRow({
     },
     [code, registerElement],
   )
-  const data = summary.response?.data
-  const quote = item?.quote
+  const data = dividendResponse?.data
   const reference = data?.referenceDividend
-  const loading = summary.loading || !!item?.loading
+  const loading = dividendLoading || quoteLoading
   const years = data?.years ?? []
   const max = Math.max(...years.map((year) => Number(year.amount ?? 0)), 0)
   const price = isUsableQuote(quote) ? quote.price : null
-  const dividendStatus = dividendStatusFor(summary)
+  const dividendStatus = dividendStatusFor({
+    response: dividendResponse,
+    loading: dividendLoading,
+    error: dividendError,
+  })
+  const quoteStatus = quoteStatusFor(
+    { quote, failed: quoteFailed },
+    quoteLoading,
+    quoteError,
+  )
   const missingDividend =
-    !summary.error &&
+    !dividendError &&
     reference?.issues[0]?.code === 'MISSING_REFERENCE_YEAR' &&
     reference.notices.length === 0
-  const quoteStatus = quoteStatusFor(item, item?.loading ?? false, item?.error)
   const dividendTitle = [
     reference ? `${reference.fiscalYear} 财年每股已实施分红` : '',
     ...(reference?.issues.map(issueText) ?? []),
     ...(reference?.notices.map(dividendNoticeText) ?? []),
-    summary.response
-      ? `获取于 ${timeLabel(summary.response.meta.fetchedAt)}`
+    dividendResponse
+      ? `获取于 ${timeLabel(dividendResponse.meta.fetchedAt)}`
       : '',
-    summary.error ?? '',
+    dividendError ?? '',
   ]
     .filter(Boolean)
     .join('；')
@@ -71,7 +81,7 @@ export function StockRow({
             variant="text"
             className="company-name-button"
             aria-haspopup="dialog"
-            onClick={onOpenOverview}
+            onClick={() => onOpenOverview(code)}
           >
             {name}
           </Button>
@@ -138,7 +148,7 @@ export function StockRow({
             <>
               <div className="trend" aria-hidden="true" />
               <span className="secondary">
-                {summary.loading ? '加载中…' : '分红加载失败'}
+                {dividendLoading ? '加载中…' : '分红加载失败'}
               </span>
             </>
           )}
@@ -153,7 +163,7 @@ export function StockRow({
           {reference?.cashPerShare != null ? `¥${reference.cashPerShare}` : '—'}
         </strong>
         <span className="secondary">
-          {reference ? '每股' : summary.loading ? '加载中…' : null}
+          {reference ? '每股' : dividendLoading ? '加载中…' : null}
           {reference && (
             <DividendNotices mode="compact" notices={reference.notices} />
           )}
@@ -180,22 +190,22 @@ export function StockRow({
       </td>
       <td className="yield-cell" data-label="参考股息率">
         <strong className="yield-value">
-          {metrics ? percent(metrics.referenceYield) : '—'}
+          {referenceYield === undefined ? '—' : percent(referenceYield)}
         </strong>
       </td>
       <td data-label="目标价格" className="target-cell">
         <strong className="money-value">
-          {metrics ? `¥${metrics.targetPrice}` : '—'}
+          {targetPrice === undefined ? '—' : `¥${targetPrice}`}
         </strong>
       </td>
       <td data-label="距目标价格" className="gap-cell">
-        {metrics ? (
-          metrics.reached ? (
+        {requiredDrop !== undefined ? (
+          reached ? (
             <span className="status-badge">已达到</span>
           ) : (
             <>
               <span className="gap-label">需下跌 </span>
-              <strong>{percent(metrics.requiredDrop, 1)}</strong>
+              <strong>{percent(requiredDrop, 1)}</strong>
             </>
           )
         ) : (
@@ -204,4 +214,4 @@ export function StockRow({
       </td>
     </tr>
   )
-}
+})

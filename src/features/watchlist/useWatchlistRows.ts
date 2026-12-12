@@ -1,5 +1,5 @@
 import { useEffect, useReducer } from 'react'
-import { metricsFor } from './model'
+import { stockRowData } from './model'
 import { resolveOrder } from './order'
 import { readYieldOrder, writeYieldOrder } from './orderStorage'
 import { useQuotes } from './useQuotes'
@@ -27,13 +27,7 @@ export function useWatchlistRows(
     codes.map((code) => {
       const symbol = symbolByCode.get(code)
       const item = symbol ? quotes.items[symbol] : undefined
-      const summary = summaries[code]
-      const metrics = metricsFor(
-        summary.response?.data.referenceDividend.cashPerShare,
-        item?.quote,
-        expectedYield,
-      )
-      return [code, { item, summary, metrics }]
+      return [code, stockRowData(summaries[code], item, expectedYield)]
     }),
   )
 
@@ -44,7 +38,7 @@ export function useWatchlistRows(
     saved.order,
     codes,
     loading,
-    (code) => items[code].metrics?.referenceYield,
+    (code) => items[code].referenceYield,
   )
 
   // Keep membership current while loading, but only persist a settled ranking.

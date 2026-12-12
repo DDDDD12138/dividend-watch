@@ -191,7 +191,7 @@ export function WatchlistPage() {
                   code={code}
                   name={names[code] ?? code}
                   {...rows.items[code]}
-                  onOpenOverview={() => openOverview(code)}
+                  onOpenOverview={openOverview}
                 />
               ))}
             </tbody>
@@ -215,11 +215,11 @@ export function WatchlistPage() {
       <FastScroll
         label="快速定位公司"
         items={codes.map((code) => {
-          const { metrics } = rows.items[code]
+          const { referenceYield } = rows.items[code]
           return {
             id: code,
             label: names[code] ?? code,
-            value: metrics ? percent(metrics.referenceYield) : '—',
+            value: referenceYield === undefined ? '—' : percent(referenceYield),
           }
         })}
         getItemElement={getItemElement}

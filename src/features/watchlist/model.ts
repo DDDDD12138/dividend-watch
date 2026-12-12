@@ -1,6 +1,12 @@
-import type { Market, StockIdentity, Quote } from '../../../shared/api'
+import type {
+  DividendSummary,
+  Market,
+  StockIdentity,
+  Quote,
+} from '../../../shared/api'
 import { calculateMetrics, units } from '../../../shared/money'
-import { isUsableQuote } from './quotes'
+import type { Resource } from '../../data/api'
+import { isUsableQuote, type WatchlistQuote } from './quotes'
 
 export interface WatchlistEntry {
   code: string
@@ -37,6 +43,28 @@ export function metricsFor(
     isUsableQuote(quote) ? quote.price : null,
     expectedYield,
   )
+}
+export function stockRowData(
+  summary: Resource<DividendSummary>,
+  item: (WatchlistQuote & { loading: boolean; error?: string }) | undefined,
+  expectedYield: string,
+) {
+  const metrics = metricsFor(
+    summary.response?.data.referenceDividend.cashPerShare,
+    item?.quote,
+    expectedYield,
+  )
+  // Only the original response and quote need object identity across stream updates.
+  return {
+    dividendResponse: summary.response,
+    dividendLoading: summary.loading,
+    dividendError: summary.error,
+    quote: item?.quote ?? null,
+    quoteLoading: item?.loading ?? false,
+    quoteFailed: item?.failed ?? false,
+    quoteError: item?.error,
+    ...metrics,
+  }
 }
 export function compareYields(a: string | undefined, b: string | undefined) {
   if (a === undefined) return b === undefined ? 0 : 1
