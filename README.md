@@ -47,7 +47,9 @@ Prettier 按[官方建议](https://prettier.io/docs/install.html)固定精确版
 | `pnpm cf-typegen`       | 重新生成 Worker 类型文件                                          |
 | `pnpm cf-typegen:check` | 检查生成类型对应的配置和运行时是否过期                            |
 | `pnpm typecheck`        | 先检查 Worker 类型是否过期，再检查前端、Vite 配置及 Worker 的类型 |
-| `pnpm check`            | 依次执行格式、Lint、类型检查，失败时停止                          |
+| `pnpm waf:compress`     | 检查 WAF 规则，在 `cloudflare/waf/dist/` 生成可复制的单行表达式   |
+| `pnpm waf:check`        | 比对本地 Cloudflare WAF 规则与实际注册的 API 路径                 |
+| `pnpm check`            | 依次执行 Lint、WAF、类型、格式检查，失败时停止                    |
 | `pnpm build`            | 检查类型并构建前端及 Worker 到 `dist/`                            |
 | `pnpm preview`          | 在本地 Workers 运行时预览构建产物，需先构建                       |
 
@@ -84,6 +86,7 @@ pnpm icons:generate
 ## 当前目录
 
 ```text
+cloudflare/waf/       Cloudflare 自定义防火墙规则及维护说明
 src/                  React 页面、样式和模块资源
 public/               公共静态文件：图标、manifest、爬虫说明与站点地图
 vite.config.ts        Vite 开发与构建配置
@@ -104,7 +107,7 @@ tsconfig.json         TypeScript 项目引用入口
 - `worker/validation.ts`：查询词、单个代码和批量代码校验；`worker/app.ts` 统一映射 HTTP 错误，不包含业务编排或展示文案。
 - `worker/services/`：公司身份、行情、资料、分红与年度统计服务，负责来源调用、各自缓存策略、业务计算与结果组装。
 - `worker/providers/`：来源请求与标准化；东方财富分红摘要、分红明细与年度统计共用分页流程。预期来源错误与内部异常分开处理，前端按共享错误码生成提示。
-- `wrangler.jsonc`：Worker 配置，`/api` 和 `/api/*` 优先进入 Worker；不存在的 API 返回 JSON 404。Cloudflare 构建根据 `shared/page-routes.ts` 生成静态页面映射，并将共用的 `NotFoundPage` 组件预渲染为无需 JavaScript 的 `404.html`；未知路径由静态资源层返回 404。
+- `wrangler.jsonc`：Worker 配置，`/api` 和 `/api/*` 优先进入 Worker；本地未注册的 API 返回 JSON 404，线上主站可能先由 WAF 返回 403。Cloudflare 构建根据 `shared/page-routes.ts` 生成静态页面映射，并将共用的 `NotFoundPage` 组件预渲染为无需 JavaScript 的 `404.html`；未知路径由静态资源层返回 404。
 - `tsconfig.worker.json`：独立 Worker 类型环境，继承严格检查设置，通过 `compilerOptions.types` 引用生成文件。
 - `worker-configuration.d.ts`：由 `pnpm cf-typegen`（Wrangler 官方命令）生成并纳入版本控制，不手动编辑；修改 Wrangler 配置后重新生成。
 - `pnpm-workspace.yaml`：由 `pnpm approve-builds` 生成，仅允许 esbuild、workerd 安装脚本；当前仍为单项目仓库。
@@ -124,6 +127,8 @@ curl http://localhost:5173/api/health
 `.wrangler/`、`.dev.vars*` 和 `.env*` 已加入 Git 忽略规则（示例文件除外）。
 
 ## 部署到 Cloudflare
+
+新增、删除或改名 API 路径时，编辑 `cloudflare/waf/` 下的多行规则，运行 `pnpm waf:compress`，按 [WAF 维护说明](cloudflare/waf/README.md) 将生成的表达式手动同步到 Cloudflare 控制台。部署脚本在发布任一 Worker 前运行 `pnpm waf:check`，失败时停止。检查只读本地文件，不会读取或更新线上规则。
 
 在已登录 Cloudflare 的 WSL / Bash 环境中运行：
 

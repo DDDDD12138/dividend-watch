@@ -18,7 +18,9 @@
     "cf-typegen": "wrangler types",
     "cf-typegen:check": "wrangler types --check",
     "typecheck": "pnpm cf-typegen:check && tsc -b",
-    "check": "pnpm format:check && pnpm lint && pnpm typecheck",
+    "waf:compress": "pnpm waf:check && node scripts/compress-waf.ts",
+    "waf:check": "vitest run tests/cloudflare-waf.test.ts",
+    "check": "pnpm lint && pnpm waf:check && pnpm typecheck && pnpm format:check",
     "test": "vitest run",
     "test:watch": "vitest"
   },
