@@ -10,6 +10,7 @@ const unavailableMessage = '数据暂不可用，请稍后重试'
 const errorMessages: Record<ApiErrorCode, string> = {
   INVALID_QUERY: '请输入 1–50 字符的公司名称或代码',
   INVALID_SYMBOLS: `请提供最多 ${MAX_WATCHLIST_SIZE} 个带 sh、sz 或 bj 前缀的六位股票代码`,
+  INVALID_CODES: `请提供 1–${MAX_WATCHLIST_SIZE} 个六位股票代码`,
   INVALID_CODE: '股票代码必须为六位数字',
   UNSUPPORTED_COMPANY: '暂不支持该公司',
   NOT_FOUND: '接口不存在，请刷新页面后重试',
@@ -17,7 +18,7 @@ const errorMessages: Record<ApiErrorCode, string> = {
   INTERNAL_ERROR: '服务出现异常，请稍后重试',
 }
 
-function apiErrorMessage(body: unknown): string {
+export function apiErrorMessage(body: unknown): string {
   if (!body || typeof body !== 'object' || !('error' in body))
     return unavailableMessage
   const error = body.error
@@ -40,10 +41,7 @@ export function requestError(error: unknown): string {
   if (error instanceof TypeError) return '网络连接失败，请重试'
   return error instanceof Error ? error.message : '请求失败，请重试'
 }
-export async function request<T>(
-  path: string,
-  signal: AbortSignal,
-): Promise<ApiResponse<T>> {
+export async function requestResponse(path: string, signal: AbortSignal) {
   const response = await fetch(path, {
     signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
   })
@@ -56,6 +54,13 @@ export async function request<T>(
     }
     throw new Error(apiErrorMessage(body))
   }
+  return response
+}
+export async function request<T>(
+  path: string,
+  signal: AbortSignal,
+): Promise<ApiResponse<T>> {
+  const response = await requestResponse(path, signal)
   return response.json() as Promise<ApiResponse<T>>
 }
 // Refreshes retain the last successful response for this path, never for a different resource.

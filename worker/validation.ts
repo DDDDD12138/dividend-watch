@@ -4,7 +4,7 @@ import { MAX_WATCHLIST_SIZE, type ApiErrorCode } from '../shared/api'
 const codePattern = /^\d{6}$/
 type InputErrorCode = Extract<
   ApiErrorCode,
-  'INVALID_QUERY' | 'INVALID_SYMBOLS' | 'INVALID_CODE'
+  'INVALID_QUERY' | 'INVALID_SYMBOLS' | 'INVALID_CODE' | 'INVALID_CODES'
 >
 export class InvalidInput extends Error {
   override name = 'InvalidInput'
@@ -27,18 +27,30 @@ export function stockCode(code: string): string {
   return code
 }
 
-export function stockSymbols(query: Record<string, string[]>): string[] {
-  if (Object.keys(query).length !== 1 || query.symbols?.length !== 1)
-    throw new InvalidInput('INVALID_SYMBOLS')
-  const symbols = [
-    ...new Set(query.symbols[0].split(',').map((symbol) => symbol.trim())),
-  ]
+function stockList(
+  query: Record<string, string[]>,
+  name: 'codes' | 'symbols',
+  pattern: RegExp,
+  error: InputErrorCode,
+) {
+  const values = query[name]
+  if (Object.keys(query).length !== 1 || values?.length !== 1)
+    throw new InvalidInput(error)
+  const items = [...new Set(values[0].split(',').map((value) => value.trim()))]
   if (
-    symbols.length > MAX_WATCHLIST_SIZE ||
-    symbols.some((symbol) => !/^(sh|sz|bj)\d{6}$/.test(symbol))
+    items.length > MAX_WATCHLIST_SIZE ||
+    items.some((value) => !pattern.test(value))
   )
-    throw new InvalidInput('INVALID_SYMBOLS')
-  return symbols
+    throw new InvalidInput(error)
+  return items
+}
+
+export function stockSymbols(query: Record<string, string[]>) {
+  return stockList(query, 'symbols', /^(sh|sz|bj)\d{6}$/, 'INVALID_SYMBOLS')
+}
+
+export function stockCodes(query: Record<string, string[]>) {
+  return stockList(query, 'codes', codePattern, 'INVALID_CODES')
 }
 
 export function priceYears(values: string[] = [], now: Date): number[] {

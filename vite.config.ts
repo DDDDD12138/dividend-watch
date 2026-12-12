@@ -6,7 +6,14 @@ import { prerenderNotFound } from './build/prerender-not-found.ts'
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), cloudflare(), prerenderNotFound(), cloudflareRedirects()],
+  plugins: [
+    react(),
+    cloudflare({
+      auxiliaryWorkers: [{ configPath: 'wrangler.summaries.jsonc' }],
+    }),
+    prerenderNotFound(),
+    cloudflareRedirects(),
+  ],
   environments: {
     client: { input: ['index.html', '404.html'] },
   },

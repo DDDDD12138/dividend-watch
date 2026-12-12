@@ -3,9 +3,9 @@ import type {
   ApiResponse,
   Company,
   DividendHistory,
-  DividendSummary,
   QuoteItem,
 } from '../shared/api'
+import { readSummaries } from '../shared/dividendStream'
 import { createApp } from '../worker/app'
 import { SourceCache, type ResponseCache } from '../worker/services/cache'
 import { now, bankCompanies } from './support/context'
@@ -34,7 +34,14 @@ describe('API contracts', () => {
   })
   it.each([
     '/api/companies/xx/dividends',
-    '/api/companies/xx/dividend-summary',
+    '/api/dividend-summaries',
+    '/api/dividend-summaries?codes=',
+    '/api/dividend-summaries?codes=601939,',
+    '/api/dividend-summaries?codes=sh601939',
+    '/api/dividend-summaries?codes=601939&codes=600000',
+    '/api/dividend-summaries?codes=601939&symbols=sh601939',
+    '/api/dividend-summaries?codes=' +
+      Array.from({ length: 51 }, (_, i) => 600000 + i).join(','),
     '/api/companies',
     '/api/companies?q= ',
     '/api/companies?q=a&q=b',
@@ -359,7 +366,14 @@ it('recomputes the dividend reference year after Shanghai midnight with cached s
 })
 
 describe('five-year dividend summary', () => {
-  const path = '/api/companies/601939/dividend-summary'
+  async function readSummary(app: ReturnType<typeof createApp>) {
+    const response = await app.request('/api/dividend-summaries?codes=601939')
+    const stream = readSummaries(response)
+    const { value } = await stream.next()
+    expect((await stream.next()).done).toBe(true)
+    if (!value || !('data' in value)) throw new Error('Expected one summary')
+    return value
+  }
 
   it('requests the report window, caches just the summary and rolls over at Shanghai New Year', async () => {
     let at = new Date('2026-12-31T15:59:59Z')
@@ -376,9 +390,7 @@ describe('five-year dividend summary', () => {
       ])
     })
     const app = createApp({ now: () => at, cache, fetcher })
-    const read = async () =>
-      (await (await app.request(path)).json()) as ApiResponse<DividendSummary>
-    const first = await read()
+    const first = await readSummary(app)
     expect(Object.keys(first.data).sort()).toEqual([
       'code',
       'referenceDividend',
@@ -397,7 +409,7 @@ describe('five-year dividend summary', () => {
       notices: [{ code: 'SHARE_BASIS_CHANGED' }],
     })
     expect(first.meta.cache).toBe('miss')
-    expect((await read()).meta.cache).toBe('hit')
+    expect((await readSummary(app)).meta.cache).toBe('hit')
     expect(fetcher).toHaveBeenCalledOnce()
     const entry = await [...cache.entries.values()][0].clone().json()
     expect(entry.value.data).toEqual(first.data)
@@ -407,60 +419,44 @@ describe('five-year dividend summary', () => {
     ).json()
     expect(detail.data.records).toHaveLength(1)
     at = new Date('2026-12-31T16:00:00Z')
-    const next = await read()
+    const next = await readSummary(app)
     expect(next.meta.cache).toBe('miss')
     expect(next.data.years.map((y) => y.year)).toEqual([
       2022, 2023, 2024, 2025, 2026,
     ])
     expect(next.data.referenceDividend.fiscalYear).toBe(2026)
     expect(filters).toEqual([
-      `(SECURITY_CODE="601939")(REPORT_DATE>='2021-01-01')`,
+      `(SECURITY_CODE in ("601939"))(REPORT_DATE>='2021-01-01')`,
       '(SECURITY_CODE="601939")',
-      `(SECURITY_CODE="601939")(REPORT_DATE>='2022-01-01')`,
+      `(SECURITY_CODE in ("601939"))(REPORT_DATE>='2022-01-01')`,
     ])
   })
 
-  it.each(['unassigned', 'incomplete page'] as const)(
-    'keeps totals unknown and retries when the source has an %s',
-    async (reason) => {
-      const fetcher = vi.fn(async (input: string | URL | Request) => {
-        if (reason === 'unassigned')
-          return eastmoneyPage([
-            dividendRow(),
-            dividendRow({ REPORT_DATE: null }),
-          ])
-        if (new URL(String(input)).searchParams.get('pageNumber') === '1')
-          return eastmoneyPage([dividendRow()], 2, 2)
-        return new Response(null, { status: 503 })
+  it('keeps incomplete totals unknown and retries unassigned records', async () => {
+    const app = createApp({
+      now: () => now,
+      cache: new MemoryCache(),
+      fetcher: async () =>
+        eastmoneyPage([dividendRow(), dividendRow({ REPORT_DATE: null })]),
+    })
+    for (let i = 0; i < 2; i++) {
+      const body = await readSummary(app)
+      expect(body.meta.cache).toBe('miss')
+      expect(body.data.years).toHaveLength(5)
+      expect(body.data.years.every((point) => point.amount === null)).toBe(true)
+      expect(body.data.referenceDividend.cashPerShare).toBeNull()
+      expect(body.data.referenceDividend.issues).toContainEqual({
+        code: 'INCOMPLETE_FETCH',
       })
-      const app = createApp({
-        now: () => now,
-        cache: new MemoryCache(),
-        fetcher,
-      })
-      for (let i = 0; i < 2; i++) {
-        const body = await (await app.request(path)).json()
-        expect(body.meta.cache).toBe('miss')
-        expect(body.data.years).toHaveLength(5)
-        expect(
-          body.data.years.every(
-            (point: { amount: string | null }) => point.amount === null,
-          ),
-        ).toBe(true)
-        expect(body.data.referenceDividend.cashPerShare).toBeNull()
-        expect(body.data.referenceDividend.issues).toContainEqual({
-          code: 'INCOMPLETE_FETCH',
-        })
-      }
-    },
-  )
+    }
+  })
   it('returns five unknown amounts for an empty report window', async () => {
     const app = createApp({
       now: () => now,
       fetcher: async () =>
         Response.json({ success: false, result: null, code: 9201 }),
     })
-    const body = await (await app.request(path)).json()
+    const body = await readSummary(app)
     expect(body.data.years).toEqual(
       [2021, 2022, 2023, 2024, 2025].map((year) => ({ year, amount: null })),
     )

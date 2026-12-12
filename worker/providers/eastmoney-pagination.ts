@@ -7,6 +7,68 @@ const MAX_PAGES = 20
 const TOTAL_TIMEOUT = 20_000
 const PAGE_TIMEOUT = 10_000
 
+export async function* eastmoneyPages(
+  fetcher: Fetcher,
+  endpoint: string,
+  parameters: Record<string, string>,
+  signal?: AbortSignal,
+) {
+  let pages = 1,
+    count = 0
+  const timeout = AbortSignal.timeout(TOTAL_TIMEOUT)
+  const budget = signal ? AbortSignal.any([signal, timeout]) : timeout
+  for (let page = 1; page <= pages; page++) {
+    if (page > MAX_PAGES) throw new SourceError('eastmoney', 'Pagination limit')
+    const url = new URL(endpoint)
+    url.search = new URLSearchParams({
+      sortColumns: 'REPORT_DATE',
+      sortTypes: '-1',
+      ...parameters,
+      pageSize: String(PAGE_SIZE),
+      pageNumber: String(page),
+    }).toString()
+    const response = await request(
+      fetcher,
+      url,
+      budget,
+      PAGE_TIMEOUT,
+      'eastmoney',
+    )
+    const body = object(await readJson(response, 'eastmoney'), 'eastmoney')
+    // Only the first page can declare an empty history.
+    if (
+      page === 1 &&
+      body.success === false &&
+      body.code === 9201 &&
+      body.result === null
+    ) {
+      yield { rows: [], count: 0, last: true }
+      return
+    }
+    if (body.success !== true)
+      throw new SourceDataError('eastmoney', 'Source rejected request')
+    const result = object(body.result, 'eastmoney')
+    if (
+      !Array.isArray(result.data) ||
+      !Number.isInteger(result.pages) ||
+      Number(result.pages) < 0 ||
+      !Number.isInteger(result.count) ||
+      Number(result.count) < 0 ||
+      (result.pages === 0 && Number(result.count) > 0)
+    )
+      throw new SourceDataError('eastmoney', 'Invalid pagination')
+    if (page === 1) {
+      pages = Number(result.pages)
+      count = Number(result.count)
+    } else if (pages !== result.pages || count !== result.count) {
+      throw new SourceDataError('eastmoney', 'Changing pagination')
+    }
+    if (!result.data.length && count !== 0)
+      throw new SourceDataError('eastmoney', 'Empty non-final page')
+    yield { rows: result.data as unknown[], count, last: page >= pages }
+  }
+}
+
 export async function fetchEastmoneyPages(
   fetcher: Fetcher,
   endpoint: string,
@@ -16,69 +78,18 @@ export async function fetchEastmoneyPages(
   const rows: unknown[] = [],
     issues: Issue[] = []
   let pagesRead = 0,
-    pages = 1,
-    count: number | null = null,
+    count = 0,
     completeFetch = true
-  const budget = AbortSignal.timeout(TOTAL_TIMEOUT)
-  for (let page = 1; page <= pages; page++) {
-    try {
-      if (page > MAX_PAGES)
-        throw new SourceError('eastmoney', 'Pagination limit')
-      const url = new URL(endpoint)
-      url.search = new URLSearchParams({
-        ...parameters,
-        sortColumns: 'REPORT_DATE',
-        sortTypes: '-1',
-        pageSize: String(PAGE_SIZE),
-        pageNumber: String(page),
-      }).toString()
-      const response = await request(
-        fetcher,
-        url,
-        budget,
-        PAGE_TIMEOUT,
-        'eastmoney',
-      )
-      const body = object(await readJson(response, 'eastmoney'), 'eastmoney')
-      // Only the first page can declare an empty history.
-      if (
-        page === 1 &&
-        body.success === false &&
-        body.code === 9201 &&
-        body.result === null
-      ) {
-        count = 0
-        pagesRead++
-        break
-      }
-      if (body.success !== true)
-        throw new SourceDataError('eastmoney', 'Source rejected request')
-      const result = object(body.result, 'eastmoney')
-      if (
-        !Array.isArray(result.data) ||
-        !Number.isInteger(result.pages) ||
-        Number(result.pages) < 0 ||
-        !Number.isInteger(result.count) ||
-        Number(result.count) < 0 ||
-        (result.pages === 0 && Number(result.count) > 0)
-      )
-        throw new SourceDataError('eastmoney', 'Invalid pagination')
-      if (page === 1) {
-        pages = Number(result.pages)
-        count = Number(result.count)
-      } else if (pages !== result.pages || count !== result.count) {
-        throw new SourceDataError('eastmoney', 'Changing pagination')
-      }
+  try {
+    for await (const page of eastmoneyPages(fetcher, endpoint, parameters)) {
       pagesRead++
-      rows.push(...result.data)
-      if (!result.data.length && count !== 0)
-        throw new SourceDataError('eastmoney', 'Empty non-final page')
-    } catch (error) {
-      if (!(error instanceof SourceError) || pagesRead === 0) throw error
-      completeFetch = false
-      issues.push({ code: 'INCOMPLETE_PAGINATION' })
-      break
+      rows.push(...page.rows)
+      count = page.count
     }
+  } catch (error) {
+    if (!(error instanceof SourceError) || pagesRead === 0) throw error
+    completeFetch = false
+    issues.push({ code: 'INCOMPLETE_PAGINATION' })
   }
   if (count !== rows.length) {
     completeFetch = false

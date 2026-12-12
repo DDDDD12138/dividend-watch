@@ -1,45 +1,56 @@
-import { useCallback, useEffect, useReducer } from 'react'
-import type {
-  WatchlistRowResult,
-  WatchlistRowsState,
-} from './watchlistRowsState'
+import { useEffect, useReducer } from 'react'
+import { metricsFor } from './model'
+import { resolveOrder } from './order'
 import { readYieldOrder, writeYieldOrder } from './orderStorage'
-import { watchlistRowsReducer } from './watchlistRowsState'
+import { useQuotes } from './useQuotes'
+import { useWatchlistDividends } from './useWatchlistDividends'
 
-export function useWatchlistRows(codes: string[], revision: number) {
-  const [state, dispatch] = useReducer(
-    watchlistRowsReducer,
-    { codes, revision },
-    ({ codes, revision }): WatchlistRowsState => ({
-      ...readYieldOrder(codes),
-      codes,
-      revision,
-      results: {},
-      loading: codes.length > 0,
+type Ranking = ReturnType<typeof readYieldOrder>
+
+function rememberOrder(
+  previous: Ranking,
+  { order, error = previous.error }: { order: string[]; error?: string },
+): Ranking {
+  if (previous.order === order && previous.error === error) return previous
+  return { order, error }
+}
+
+export function useWatchlistRows(
+  codes: string[],
+  symbolByCode: ReadonlyMap<string, string>,
+  revision: number,
+  expectedYield: string,
+) {
+  const quotes = useQuotes([...symbolByCode.values()], revision)
+  const summaries = useWatchlistDividends(codes, revision)
+  const items = Object.fromEntries(
+    codes.map((code) => {
+      const symbol = symbolByCode.get(code)
+      const item = symbol ? quotes.items[symbol] : undefined
+      const summary = summaries[code]
+      const metrics = metricsFor(
+        summary.response?.data.referenceDividend.cashPerShare,
+        item?.quote,
+        expectedYield,
+      )
+      return [code, { item, summary, metrics }]
     }),
   )
-  let current = state
-  if (state.codes !== codes || state.revision !== revision) {
-    const action = { type: 'sync', codes, revision } as const
-    current = watchlistRowsReducer(state, action)
-    dispatch(action)
-  }
 
-  const onResult = useCallback((code: string, result: WatchlistRowResult) => {
-    dispatch({ type: 'result', code, result })
-  }, [])
+  const loading =
+    quotes.loading || codes.some((code) => summaries[code].loading)
+  const [saved, remember] = useReducer(rememberOrder, codes, readYieldOrder)
+  const order = resolveOrder(
+    saved.order,
+    codes,
+    loading,
+    (code) => items[code].metrics?.referenceYield,
+  )
 
-  // Persist only a committed ranking, never an order captured by an old callback.
+  // Keep membership current while loading, but only persist a settled ranking.
   useEffect(() => {
-    if (!current.loading)
-      dispatch({ type: 'saved', error: writeYieldOrder(current.order) })
-  }, [current.order, current.loading])
+    remember({ order, error: loading ? undefined : writeYieldOrder(order) })
+  }, [order, loading])
 
-  return {
-    results: current.results,
-    order: current.order,
-    loading: current.loading,
-    error: current.error,
-    onResult,
-  }
+  return { items, quotes, order, loading, error: saved.error }
 }

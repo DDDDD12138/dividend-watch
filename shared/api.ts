@@ -1,6 +1,7 @@
 export type ApiErrorCode =
   | 'INVALID_QUERY'
   | 'INVALID_SYMBOLS'
+  | 'INVALID_CODES'
   | 'INVALID_CODE'
   | 'UNSUPPORTED_COMPANY'
   | 'NOT_FOUND'
@@ -97,6 +98,9 @@ export interface DividendSummary {
   years: { year: number; amount: string | null }[]
   referenceDividend: DividendHistory['referenceDividend']
 }
+export type DividendSummaryLine =
+  | ApiResponse<DividendSummary>
+  | { code: string; error: { code: 'UPSTREAM_UNAVAILABLE' | 'INTERNAL_ERROR' } }
 export interface DividendHistory {
   code: string
   source: 'eastmoney'
@@ -140,7 +144,7 @@ export interface AllocationHistory {
     completeFetch: boolean
   }
 }
-/** Follow limit, and the most symbols one `/api/quotes` request may carry. */
+/** Shared limit for the watchlist and both list endpoints. */
 export const MAX_WATCHLIST_SIZE = 50
 
 /** Unadjusted close of the last available trading day within a completed year. */

@@ -1,12 +1,6 @@
 import { compareYields } from './model'
 
-export interface StockRowResult {
-  revision: number
-  loading: boolean
-  yield: string | undefined
-}
-
-export function sameOrder(a: string[], b: string[]): boolean {
+function sameOrder(a: string[], b: string[]): boolean {
   return a.length === b.length && a.every((code, index) => code === b[index])
 }
 
@@ -19,21 +13,14 @@ export function reconcileOrder(order: string[], codes: string[]): string[] {
   ]
 }
 
-/** Sort the displayed values once every request in this refresh has settled. */
+// Membership changes are immediate. Keep the last ranking until the entire refresh settles.
 export function resolveOrder(
-  order: string[],
-  results: Partial<Record<string, StockRowResult>>,
-  revision: number,
-): { loading: boolean; order: string[] } {
-  const yields = new Map<string, string | undefined>()
-  for (const code of order) {
-    const row = results[code]
-    if (!row || row.revision !== revision || row.loading)
-      return { loading: true, order }
-    yields.set(code, row.yield)
-  }
-  const sorted = [...order].sort((a, b) =>
-    compareYields(yields.get(a), yields.get(b)),
-  )
-  return { loading: false, order: sameOrder(order, sorted) ? order : sorted }
+  previous: string[],
+  codes: string[],
+  loading: boolean,
+  yieldFor: (code: string) => string | undefined,
+) {
+  const next = reconcileOrder(previous, codes)
+  if (!loading) next.sort((a, b) => compareYields(yieldFor(a), yieldFor(b)))
+  return sameOrder(previous, next) ? previous : next
 }

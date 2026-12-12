@@ -1,16 +1,75 @@
 import type { DividendSummary } from '../../../shared/api'
-import { request, useResource } from '../../data/api'
-import { createRequestQueue } from '../../data/requestQueue'
+import { readSummaries, summaryCode } from '../../../shared/dividendStream'
+import {
+  apiErrorMessage,
+  requestError,
+  requestResponse,
+  type Resource,
+} from '../../data/api'
+import { useWatchlistBatch, type WatchlistLoader } from './useWatchlistBatch'
 
-// Only background list requests share this limit; open company views load directly.
-const queue = createRequestQueue(4)
-const load = (path: string, signal: AbortSignal) =>
-  queue(() => request<DividendSummary>(path, signal), signal)
+type DividendState = Omit<Resource<DividendSummary>, 'loading'>
 
-export function useWatchlistDividends(code: string, revision: number) {
-  return useResource<DividendSummary>(
-    `/api/companies/${code}/dividend-summary`,
-    revision,
-    load,
+export const loadSummaries: WatchlistLoader<DividendState> = async (
+  codes,
+  signal,
+  publish,
+) => {
+  const pending = new Set(codes)
+  let failure = '分红数据传输中断，请重试'
+  try {
+    const response = await requestResponse(
+      `/api/dividend-summaries?codes=${codes.join(',')}`,
+      signal,
+    )
+    for await (const line of readSummaries(response)) {
+      const code = summaryCode(line)
+      if (!pending.delete(code)) continue
+      publish((previous) => ({
+        [code]:
+          'data' in line
+            ? { response: line }
+            : {
+                response: previous[code]?.response,
+                error: apiErrorMessage(line),
+              },
+      }))
+    }
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) failure = requestError(error)
+  }
+  if (pending.size && !signal.aborted) {
+    publish((previous) =>
+      Object.fromEntries(
+        [...pending].map((code) => [
+          code,
+          {
+            response: previous[code]?.response,
+            error: failure,
+          },
+        ]),
+      ),
+    )
+  }
+}
+
+export function useWatchlistDividends(
+  codes: string[],
+  revision: number,
+): Record<string, Resource<DividendSummary>> {
+  const batch = useWatchlistBatch(codes, revision, loadSummaries)
+  return Object.fromEntries(
+    codes.map((code) => {
+      const item = batch.items[code]
+      const loading = batch.loading(code)
+      return [
+        code,
+        {
+          response: item?.response,
+          loading,
+          error: loading ? undefined : item?.error,
+        },
+      ]
+    }),
   )
 }

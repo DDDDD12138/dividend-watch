@@ -103,7 +103,7 @@ tsconfig.json         TypeScript 项目引用入口
 - `worker/index.ts`：Worker 入口，HTTP 路由与依赖组装在 `worker/app.ts`；`GET /api/health` 返回 `{"status":"ok","service":"dividend-watch"}`。
 - `worker/validation.ts`：查询词、单个代码和批量代码校验；`worker/app.ts` 统一映射 HTTP 错误，不包含业务编排或展示文案。
 - `worker/services/`：公司身份、行情、资料、分红与年度统计服务，负责来源调用、各自缓存策略、业务计算与结果组装。
-- `worker/providers/`：来源请求与标准化；东方财富两个历史接口共用分页流程。预期来源错误与内部异常分开处理，前端按共享错误码生成提示。
+- `worker/providers/`：来源请求与标准化；东方财富分红摘要、分红明细与年度统计共用分页流程。预期来源错误与内部异常分开处理，前端按共享错误码生成提示。
 - `wrangler.jsonc`：Worker 配置，`/api` 和 `/api/*` 优先进入 Worker；不存在的 API 返回 JSON 404。Cloudflare 构建根据 `shared/page-routes.ts` 生成静态页面映射，并将共用的 `NotFoundPage` 组件预渲染为无需 JavaScript 的 `404.html`；未知路径由静态资源层返回 404。
 - `tsconfig.worker.json`：独立 Worker 类型环境，继承严格检查设置，通过 `compilerOptions.types` 引用生成文件。
 - `worker-configuration.d.ts`：由 `pnpm cf-typegen`（Wrangler 官方命令）生成并纳入版本控制，不手动编辑；修改 Wrangler 配置后重新生成。
@@ -131,13 +131,15 @@ curl http://localhost:5173/api/health
 pnpm deploy:cloudflare
 ```
 
-脚本先构建，再使用 `dist/dividend_watch/wrangler.json` 部署；部署说明自动取最近一次 Git 提交的短哈希和标题。先提交再部署，可让说明对应此次改动。使用 `pnpm deploy:cloudflare --dry-run` 可仅验证构建和部署打包，不发布。
+脚本构建后先部署私有 Worker `dividend-watch-summaries`，再部署主 Worker `dividend-watch`。两次部署的说明均取最近一次 Git 提交的短哈希和标题。`pnpm deploy:cloudflare --dry-run` 可检查两份部署包。
+
+关注列表通过 `/api/dividend-summaries` 读取分红摘要流。主 Worker 使用 Service Binding `DIVIDEND_SUMMARIES` 合并每组最多 13 家公司的结果。每组最多读取 13 个缓存、请求 20 页来源并写入 13 个缓存，合计最多 46 次调用。本地开发与预览由 Vite 同时启动两个 Worker。
 
 ## 部署到腾讯 EdgeOne Pages
 
 `*.workers.dev` 在中国大陆被阻断，自定义域名虽可访问，但 Cloudflare 免费计划把大陆流量导向美西节点，晚高峰丢包严重。EdgeOne Pages 作为第二个部署目标并存，业务代码两边共用，Cloudflare 链路不受影响。
 
-- `functions/api/[[default]].ts` 与 `functions/api/index.ts`：EdgeOne 入口，导出 `onRequest`，接管 `/api` 和 `/api/*`，其余路径由 Pages 提供静态文件并自带 SPA 回退。
+- `functions/api/[[default]].ts` 与 `functions/api/index.ts`：EdgeOne 入口，导出 `onRequest`，接管 `/api` 和 `/api/*`，其余路径由 Pages 提供静态文件并自带 SPA 回退。EdgeOne 单个函数直接执行整份列表的摘要查询，与 Cloudflare 共用摘要计算、逐家公司缓存和流式响应逻辑。
 - `functions/edgeone-polyfills.ts`：按规范实现并安装 EdgeOne 运行时缺少的 `AbortSignal.timeout`、`AbortSignal.any` 和 `Response.json`（实测缺失，缺了后者缓存会静默失效）；原生存在时不触碰。行为由 `tests/edgeone-polyfills.test.ts` 覆盖。
 - `functions/edgeone-fetch.ts`：EdgeOne 的 `fetch` 会忽略 `RequestInit.signal`（实测 abort 后请求仍跑满），该包装在等待侧实现 signal 语义并通过 `createApp({ fetcher })` 注入，保证超时预算与 Cloudflare 一致。
 - `pnpm dev:edgeone`：本地 8088 端口运行的就是真实的 EdgeOne 边缘运行时（实测与线上一致：同样缺少上述 API、同样忽略 signal），可在不发布的情况下验证运行时行为。腾讯的运行时类型包 `@edgeone/ef-types` 自 2024 年起未更新且与实测不符，因此不作为类型检查依据；新用到的 Web API 是否被 EdgeOne 支持，以 `pnpm dev:edgeone` 实测为准。

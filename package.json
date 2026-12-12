@@ -7,7 +7,7 @@
     "dev": "vite",
     "icons:generate": "node scripts/generate-icons.ts",
     "build": "pnpm typecheck && vite build",
-    "deploy:cloudflare": "pnpm build && wrangler deploy --config dist/dividend_watch/wrangler.json --message \"$(git log -1 --format='%h %s')\"",
+    "deploy:cloudflare": "pnpm build && node scripts/deploy-cloudflare.ts",
     "build:edgeone": "vite build --config vite.edgeone.config.ts",
     "dev:edgeone": "edgeone makers dev",
     "deploy:edgeone": "edgeone makers deploy -n dividend-watch -a overseas",

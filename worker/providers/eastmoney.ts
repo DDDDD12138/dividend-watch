@@ -2,7 +2,7 @@ import type { EastmoneyDividend, Issue } from '../../shared/api'
 import { InvalidAmount, decimal, perShare, units } from '../../shared/money'
 import { date, fingerprint, object, type Fetcher } from './http'
 import { SourceDataError, SourceError } from './errors'
-import { fetchEastmoneyPages } from './eastmoney-pagination'
+import { eastmoneyPages, fetchEastmoneyPages } from './eastmoney-pagination'
 export const eastmoneyUrl =
   'https://datacenter-web.eastmoney.com/api/data/v1/get'
 export interface EastmoneyResult {
@@ -104,28 +104,34 @@ export async function normalizeRecord(
     raw,
   }
 }
+const dividendReport = {
+  reportName: 'RPT_SHAREBONUS_DET',
+  columns: 'ALL',
+  source: 'WEB',
+  client: 'WEB',
+}
+
 export async function fetchDividends(
   fetcher: Fetcher,
   code: string,
   now: Date,
-  firstFiscalYear?: number,
-): Promise<EastmoneyResult> {
-  const period =
-    firstFiscalYear === undefined
-      ? ''
-      : `(REPORT_DATE>='${firstFiscalYear}-01-01')`
+) {
   const page = await fetchEastmoneyPages(
     fetcher,
     eastmoneyUrl,
     {
-      reportName: 'RPT_SHAREBONUS_DET',
-      columns: 'ALL',
-      source: 'WEB',
-      client: 'WEB',
-      filter: `(SECURITY_CODE="${code}")${period}`,
+      ...dividendReport,
+      filter: `(SECURITY_CODE="${code}")`,
     },
     now,
   )
+  return normalizeDividends(code, page)
+}
+
+async function normalizeDividends(
+  code: string,
+  page: Awaited<ReturnType<typeof fetchEastmoneyPages>>,
+): Promise<EastmoneyResult> {
   const { rows: rawRows, issues, pagesRead, fetchedRecords, fetchedAt } = page
   let { completeFetch } = page
   const records: EastmoneyDividend[] = [],
@@ -149,6 +155,8 @@ export async function fetchDividends(
     completeFetch = false
     issues.push({ code: 'UNASSIGNED_REPORT_PERIOD' })
   }
+  if (!completeFetch && !records.length)
+    throw new SourceError('eastmoney', 'No usable dividend records')
   return {
     records,
     fetchedAt,
@@ -156,5 +164,66 @@ export async function fetchDividends(
     fetchedRecords,
     completeFetch,
     issues,
+  }
+}
+
+/** Release closed groups by page. The last company may continue on the next page. */
+export async function* recentDividendGroups(
+  fetcher: Fetcher,
+  codes: string[],
+  firstYear: number,
+  at: Date,
+  signal: AbortSignal,
+) {
+  const selection = codes.map((code) => `"${code}"`).join(',')
+  const parameters = {
+    ...dividendReport,
+    filter: `(SECURITY_CODE in (${selection}))(REPORT_DATE>='${firstYear}-01-01')`,
+    sortColumns: 'SECURITY_CODE,REPORT_DATE',
+    sortTypes: '1,-1',
+  }
+  const pending = new Map<string, unknown[]>(codes.map((code) => [code, []]))
+  let current = '',
+    count = 0,
+    pagesRead = 0
+  const pages = eastmoneyPages(fetcher, eastmoneyUrl, parameters, signal)
+  for await (const page of pages) {
+    pagesRead++
+    count += page.rows.length
+    if (count > page.count || (page.last && count !== page.count))
+      throw new SourceDataError('eastmoney', 'Dividend count mismatch')
+
+    const closed: string[] = []
+    for (const raw of page.rows) {
+      const code = object(raw, 'eastmoney').SECURITY_CODE
+      if (typeof code !== 'string' || !pending.has(code) || code < current)
+        throw new SourceDataError(
+          'eastmoney',
+          'Unexpected dividend order or code',
+        )
+      if (current && current !== code) closed.push(current)
+      current = code
+      pending.get(code)!.push(raw)
+    }
+
+    // Only a verified final page can establish that a requested code has no rows.
+    for (const code of page.last ? pending.keys() : closed) {
+      const rows = pending.get(code)!
+      pending.delete(code)
+      try {
+        const value = await normalizeDividends(code, {
+          rows,
+          pagesRead,
+          fetchedAt: at.toISOString(),
+          fetchedRecords: rows.length,
+          completeFetch: true,
+          issues: [],
+        })
+        yield { code, value }
+      } catch (error) {
+        if (!(error instanceof SourceError)) throw error
+        yield { code, value: null }
+      }
+    }
   }
 }

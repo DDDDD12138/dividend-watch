@@ -1,19 +1,23 @@
 import { chinaYear } from '../../shared/time'
-import { fetchDividends, type EastmoneyResult } from '../providers/eastmoney'
-import { SourceError } from '../providers/errors'
+import type { DividendSummary, Issue } from '../../shared/api'
+import type { SummaryLoader } from '../summary-stream'
+import {
+  fetchDividends,
+  recentDividendGroups,
+  type EastmoneyResult,
+} from '../providers/eastmoney'
 import { buildDividendSummary, buildHistory } from './history'
 import { sourceResult, type SourceDependencies } from './result'
 
 const DIVIDEND_TTL = 3600
+const SUMMARY_YEARS = 5
 const isCacheableHistory = (value: EastmoneyResult) =>
   value.completeFetch && value.records.every((record) => !record.issues.length)
 
-const SUMMARY_YEARS = 5
-
-function historyFor(code: string, value: EastmoneyResult, at: Date) {
-  if (!value.completeFetch && !value.records.length)
-    throw new SourceError('eastmoney', 'No usable dividend records')
-  return buildHistory(code, value, at)
+interface CachedSummary {
+  data: DividendSummary
+  fetchedAt: string
+  issues: Issue[]
 }
 
 function sourceIssues(value: EastmoneyResult) {
@@ -29,38 +33,60 @@ export function dividendService({ cache, fetcher, now }: SourceDependencies) {
       isCacheableHistory,
     )
     return sourceResult(
-      historyFor(code, cached.value, now()),
+      buildHistory(code, cached.value, now()),
       'eastmoney',
       cached,
       sourceIssues(cached.value),
     )
   }
 
-  async function summary(code: string) {
-    const at = now()
+  const summaries: SummaryLoader = async (codes, at, emit, signal) => {
     const referenceYear = chinaYear(at) - 1
     const firstYear = referenceYear - SUMMARY_YEARS + 1
-    const cached = await cache.get(
-      `dividend-summary/${referenceYear}/${code}`,
-      DIVIDEND_TTL,
-      async () => {
-        const value = await fetchDividends(fetcher, code, at, firstYear)
-        const history = historyFor(code, value, at)
-        return {
-          data: buildDividendSummary(history, firstYear),
-          fetchedAt: value.fetchedAt,
-          issues: sourceIssues(value),
-          cacheable: isCacheableHistory(value),
+    const key = (code: string) => `dividend-summary/${referenceYear}/${code}`
+    const missing: string[] = []
+    await Promise.all(
+      codes.map(async (code) => {
+        const entry = await cache.read<CachedSummary>(key(code))
+        if (!entry) {
+          missing.push(code)
+          return
         }
-      },
-      (entry) => entry.cacheable,
+        const { data, issues } = entry
+        emit(
+          sourceResult(data, 'eastmoney', { value: entry, hit: true }, issues),
+        )
+      }),
     )
-    return sourceResult(
-      cached.value.data,
-      'eastmoney',
-      cached,
-      cached.value.issues,
-    )
+    if (!missing.length || signal.aborted) return
+
+    const groups = recentDividendGroups(fetcher, missing, firstYear, at, signal)
+    const writes: Promise<void>[] = []
+    try {
+      for await (const { code, value } of groups) {
+        if (signal.aborted) return
+        if (!value) {
+          emit({ code, error: { code: 'UPSTREAM_UNAVAILABLE' } })
+          continue
+        }
+        const data = buildDividendSummary(
+          buildHistory(code, value, at),
+          firstYear,
+        )
+        const issues = sourceIssues(value)
+        emit(sourceResult(data, 'eastmoney', { value, hit: false }, issues))
+        if (isCacheableHistory(value)) {
+          const entry: CachedSummary = {
+            data,
+            fetchedAt: value.fetchedAt,
+            issues,
+          }
+          writes.push(cache.write(key(code), DIVIDEND_TTL, entry))
+        }
+      }
+    } finally {
+      await Promise.all(writes)
+    }
   }
-  return { get, summary }
+  return { get, summaries }
 }

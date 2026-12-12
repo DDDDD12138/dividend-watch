@@ -8,7 +8,6 @@ import { validYield } from './model'
 import { StockRow } from './StockRow'
 import { SortMenu } from './SortMenu'
 import { usePreferences } from './useWatchlist'
-import { useQuotes } from './useQuotes'
 import { useWatchlistPosition } from './useWatchlistPosition'
 import { useWatchlistRows } from './useWatchlistRows'
 import { useVisibleCompanies } from './useVisibleCompanies'
@@ -31,7 +30,13 @@ export function WatchlistPage() {
     overviewCode !== null,
   )
   const [revision, setRevision] = useState(0)
-  const rows = useWatchlistRows(visibleCodes, revision)
+  const rows = useWatchlistRows(
+    visibleCodes,
+    symbolByCode,
+    revision,
+    expectedYield,
+  )
+  const { quotes } = rows
   const rowElements = useRef(new Map<string, HTMLTableRowElement>())
   const registerElement = useCallback(
     (code: string, element: HTMLTableRowElement) => {
@@ -46,12 +51,10 @@ export function WatchlistPage() {
     (code: string) => rowElements.current.get(code) ?? null,
     [],
   )
-  const quotes = useQuotes([...symbolByCode.values()], revision)
   const [yieldInput, setYieldInput] = useState(expectedYield)
   const [addedNames, setAddedNames] = useState<Record<string, string>>({})
   const [adding, setAdding] = useState(false)
   const [notice, setNotice] = useState('')
-  const refreshing = quotes.loading || rows.loading
   const invalidYield = !validYield(yieldInput)
   const codes = sort === 'yield' ? rows.order : visibleCodes
   const names = {
@@ -142,7 +145,7 @@ export function WatchlistPage() {
 
             <SortMenu value={sort} onChange={watchlist.setSort} />
             <RefreshButton
-              refreshing={refreshing}
+              refreshing={rows.loading}
               onRefresh={() => {
                 setRevision((value) => value + 1)
                 setNotice('已请求刷新，数据将分别更新')
@@ -182,25 +185,16 @@ export function WatchlistPage() {
               </tr>
             </thead>
             <tbody>
-              {codes.map((code) => {
-                const symbol = symbolByCode.get(code)
-                const item = symbol ? quotes.items[symbol] : undefined
-                return (
-                  <StockRow
-                    key={code}
-                    registerElement={registerElement}
-                    code={code}
-                    name={names[code]}
-                    item={item}
-                    quoteLoading={item?.loading ?? false}
-                    quoteError={item?.error}
-                    expectedYield={expectedYield}
-                    revision={revision}
-                    onResult={rows.onResult}
-                    onOpenOverview={() => openOverview(code)}
-                  />
-                )
-              })}
+              {codes.map((code) => (
+                <StockRow
+                  key={code}
+                  registerElement={registerElement}
+                  code={code}
+                  name={names[code] ?? code}
+                  {...rows.items[code]}
+                  onOpenOverview={() => openOverview(code)}
+                />
+              ))}
             </tbody>
           </table>
         ) : (
@@ -221,14 +215,14 @@ export function WatchlistPage() {
       </section>
       <FastScroll
         label="快速定位公司"
-        items={codes.map((code) => ({
-          id: code,
-          label: rows.results[code]?.name ?? names[code] ?? code,
-          value:
-            rows.results[code]?.yield !== undefined
-              ? percent(rows.results[code].yield)
-              : '—',
-        }))}
+        items={codes.map((code) => {
+          const { metrics } = rows.items[code]
+          return {
+            id: code,
+            label: names[code] ?? code,
+            value: metrics ? percent(metrics.referenceYield) : '—',
+          }
+        })}
         getItemElement={getItemElement}
         disabled={adding || overviewCode !== null}
       />

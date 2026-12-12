@@ -3,6 +3,9 @@
   "name": "dividend-watch",
   "main": "worker/index.ts",
   "compatibility_date": "2026-10-12",
+  "services": [
+    { "binding": "DIVIDEND_SUMMARIES", "service": "dividend-watch-summaries" },
+  ],
   "routes": [{ "pattern": "divwatch.top", "custom_domain": true }],
   "observability": {
     "enabled": true,

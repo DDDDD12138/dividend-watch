@@ -1,9 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  reconcileOrder,
-  resolveOrder,
-  type StockRowResult,
-} from '../src/features/watchlist/order'
+import { resolveOrder } from '../src/features/watchlist/order'
 import {
   readYieldOrder,
   writeYieldOrder,
@@ -12,127 +8,67 @@ import {
 
 const codes = ['601939', '601398', '601988']
 const order = [...codes].reverse()
-const settled = (value: string | undefined): StockRowResult => ({
-  revision: 1,
-  loading: false,
-  yield: value,
-})
-const unavailable = settled(undefined)
 
-describe('ranking a completed refresh', () => {
-  it.each([
-    {},
-    { '601939': settled('0.09') },
-    {
-      '601939': settled('0.09'),
-      '601398': unavailable,
-      '601988': { revision: 1, loading: true, yield: '0.06' },
-    },
-    {
-      '601939': settled('0.09'),
-      '601398': settled('0.05'),
-      '601988': { revision: 0, loading: false, yield: '0.06' },
-    },
-  ] satisfies Partial<Record<string, StockRowResult>>[])(
-    'waits for every company in the current refresh without changing order',
-    (results) => {
-      const result = resolveOrder(order, results, 1)
-      expect(result.loading).toBe(true)
-      expect(result.order).toBe(order)
-    },
-  )
+describe('ranking the current watchlist', () => {
+  const values = new Map([
+    ['601939', '0.09'],
+    ['601398', '0.05'],
+    ['601988', '0.06'],
+  ])
+  const yieldFor = (code: string) => values.get(code)
 
-  it('sorts all reported values, including retained values from failed refreshes', () => {
+  it('keeps the last ranking until the refresh settles, including retained values', () => {
+    expect(resolveOrder(order, codes, true, yieldFor)).toBe(order)
+    expect(resolveOrder(order, codes, false, yieldFor)).toEqual([
+      '601939',
+      '601988',
+      '601398',
+    ])
+  })
+
+  it('ranks valid values including zero before unavailable ones', () => {
+    const yields = new Map([
+      ['601939', '0.06'],
+      ['601398', '0'],
+    ])
     expect(
-      resolveOrder(
-        order,
-        {
-          '601939': settled('0.09'),
-          '601398': settled('0.05'),
-          '601988': settled('0.06'),
-        },
-        1,
-      ),
-    ).toEqual({ loading: false, order: ['601939', '601988', '601398'] })
+      resolveOrder(order, codes, false, (code) => yields.get(code)),
+    ).toEqual(codes)
   })
 
-  it('places genuinely unavailable values after valid values, including zero', () => {
-    const result = resolveOrder(
-      order,
-      {
-        '601939': settled('0.06'),
-        '601398': settled('0'),
-        '601988': settled(undefined),
-      },
-      1,
-    )
-    expect(result).toEqual({ loading: false, order: codes })
-  })
-
-  it('keeps the existing order for equal yields and when all values are unknown', () => {
+  it('preserves the ranking for equal yields, unknown yields and unchanged membership', () => {
     for (const value of ['0.05', undefined]) {
-      const result = resolveOrder(
-        order,
-        Object.fromEntries(codes.map((code) => [code, settled(value)])),
-        1,
-      )
-      expect(result.loading).toBe(false)
-      expect(result.order).toBe(order)
+      expect(resolveOrder(order, [...codes], false, () => value)).toBe(order)
     }
   })
 
   it('preserves the relative order of unknown companies', () => {
     expect(
-      resolveOrder(
-        order,
-        {
-          '601939': settled('0.04'),
-          '601398': settled(undefined),
-          '601988': settled(undefined),
-        },
-        1,
-      ).order,
+      resolveOrder(order, codes, false, (code) =>
+        code === '601939' ? '0.04' : undefined,
+      ),
     ).toEqual(['601939', '601988', '601398'])
   })
 
-  it('immediately settles and sorts the remaining companies when a pending company is removed', () => {
-    const results: Record<string, StockRowResult> = {
-      '601939': settled('0.09'),
-      '601398': settled('0.05'),
-      '601988': { revision: 1, loading: true, yield: undefined },
-    }
-    expect(resolveOrder(order, results, 1).loading).toBe(true)
-    const remaining = reconcileOrder(order, ['601939', '601398'])
-    expect(resolveOrder(remaining, results, 1)).toEqual({
-      loading: false,
-      order: ['601939', '601398'],
-    })
-    expect(resolveOrder([], results, 1)).toEqual({ loading: false, order: [] })
-    expect(resolveOrder([...remaining, '600000'], results, 1).loading).toBe(
-      true,
-    )
-  })
-
-  it('excludes removed companies and appends newly followed companies', () => {
-    expect(reconcileOrder(['601988', '600000', '601939'], codes)).toEqual([
+  it('drops removed companies even when they still have a yield and immediately ranks remaining results', () => {
+    expect(resolveOrder(order, ['601398', '601988'], false, yieldFor)).toEqual([
       '601988',
-      '601939',
       '601398',
     ])
-    expect(reconcileOrder(order, [])).toEqual([])
-    expect(
-      resolveOrder(
-        ['601939'],
-        {
-          '601939': settled('0.1'),
-          '601988': unavailable,
-        },
-        1,
-      ).order,
-    ).toEqual(['601939'])
+    expect(resolveOrder(order, [], false, yieldFor)).toEqual([])
+  })
+
+  it('appends newly followed or re-added companies until their results arrive', () => {
+    const removed = resolveOrder(order, ['601398', '601988'], true, yieldFor)
+    const added = resolveOrder(removed, codes, true, yieldFor)
+    expect(added).toEqual(['601988', '601398', '601939'])
+    expect(resolveOrder(added, codes, false, yieldFor)).toEqual([
+      '601939',
+      '601988',
+      '601398',
+    ])
   })
 })
-
 describe('order persistence', () => {
   const stored = new Map<string, string>()
   const setItem = vi.fn((key: string, value: string) => stored.set(key, value))

@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
 import type { ApiErrorCode, ApiFailure } from '../shared/api'
+import { summaryResponse, type SummaryLoader } from './summary-stream'
 import type { Fetcher } from './providers/http'
 import { SourceError } from './providers/errors'
 import { SourceCache, type ResponseCache } from './services/cache'
@@ -14,12 +15,14 @@ import {
   InvalidInput,
   searchQuery,
   stockCode,
+  stockCodes,
   stockSymbols,
 } from './validation'
 
 const errorStatus = {
   INVALID_QUERY: 400,
   INVALID_SYMBOLS: 400,
+  INVALID_CODES: 400,
   INVALID_CODE: 400,
   UNSUPPORTED_COMPANY: 404,
   NOT_FOUND: 404,
@@ -35,7 +38,12 @@ function errorCode(error: Error): ApiErrorCode {
 }
 
 export function createApp(
-  options: { fetcher?: Fetcher; now?: () => Date; cache?: ResponseCache } = {},
+  options: {
+    fetcher?: Fetcher
+    now?: () => Date
+    cache?: ResponseCache
+    summaries?: SummaryLoader
+  } = {},
 ) {
   const now = options.now ?? (() => new Date())
   const fetcher = options.fetcher ?? fetch
@@ -73,8 +81,13 @@ export function createApp(
   app.get('/api/companies/:code/profile', async (c) =>
     c.json(await profiles.get(stockCode(c.req.param('code')))),
   )
-  app.get('/api/companies/:code/dividend-summary', async (c) =>
-    c.json(await dividends.summary(stockCode(c.req.param('code')))),
+  app.get('/api/dividend-summaries', (c) =>
+    summaryResponse(
+      stockCodes(c.req.queries()),
+      now(),
+      options.summaries ?? dividends.summaries,
+      c.req.raw.signal,
+    ),
   )
   app.get('/api/companies/:code/dividends', async (c) =>
     c.json(await dividends.get(stockCode(c.req.param('code')))),

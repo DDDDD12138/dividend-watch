@@ -3,13 +3,10 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router'
 import { expect, it, vi } from 'vitest'
 import type { DividendSummary } from '../shared/api'
-import { useWatchlistDividends } from '../src/features/watchlist/useWatchlistDividends'
+import type { Resource } from '../src/data/api'
+import { metricsFor } from '../src/features/watchlist/model'
 import { StockRow } from '../src/features/watchlist/StockRow'
 import { bankCompanies, now } from './support/context'
-
-vi.mock('../src/features/watchlist/useWatchlistDividends', () => ({
-  useWatchlistDividends: vi.fn(),
-}))
 
 function dividendSummary(): DividendSummary {
   return {
@@ -31,7 +28,14 @@ function dividendSummary(): DividendSummary {
   }
 }
 
-function renderRow(quoteLoading = false) {
+function renderRow(summary: Resource<DividendSummary>, quoteLoading = false) {
+  const quote = {
+    ...bankCompanies[0],
+    price: '10',
+    quoteTime: now.toISOString(),
+    currency: 'CNY' as const,
+    issues: [],
+  }
   return renderToStaticMarkup(
     createElement(
       MemoryRouter,
@@ -43,22 +47,16 @@ function renderRow(quoteLoading = false) {
           'tbody',
           {},
           createElement(StockRow, {
+            summary,
             code: '601939',
-            quoteLoading,
-            expectedYield: '5.5',
-            revision: 1,
-            onResult: vi.fn(),
+            name: quote.name,
+            metrics: metricsFor(
+              summary.response?.data.referenceDividend.cashPerShare,
+              quote,
+              '5.5',
+            ),
             onOpenOverview: vi.fn(),
-            item: {
-              failed: false,
-              quote: {
-                ...bankCompanies[0],
-                price: '10',
-                quoteTime: now.toISOString(),
-                currency: 'CNY',
-                issues: [],
-              },
-            },
+            item: { loading: quoteLoading, failed: false, quote },
           }),
         ),
       ),
@@ -73,22 +71,24 @@ it.each([
   [false, false],
 ])(
   'keeps values visible and marks the row busy until both requests finish (dividends: %s, quotes: %s)',
-  (historyLoading, quoteLoading) => {
+  (summaryLoading, quoteLoading) => {
     const data = dividendSummary()
-    vi.mocked(useWatchlistDividends).mockReturnValue({
-      loading: historyLoading,
-      response: {
-        data,
-        meta: {
-          source: 'eastmoney',
-          fetchedAt: now.toISOString(),
-          cache: 'miss',
-          issues: [],
+    const html = renderRow(
+      {
+        loading: summaryLoading,
+        response: {
+          data,
+          meta: {
+            source: 'eastmoney',
+            fetchedAt: now.toISOString(),
+            cache: 'miss',
+            issues: [],
+          },
         },
       },
-    })
-    const html = renderRow(quoteLoading)
-    const loading = historyLoading || quoteLoading
+      quoteLoading,
+    )
+    const loading = summaryLoading || quoteLoading
     expect(html).toContain(`<tr aria-busy="${loading}">`)
     expect(html).toContain('class="row-refresh"')
     expect(html.includes('aria-label="更新中"')).toBe(loading)
@@ -102,7 +102,7 @@ it.each([
 
 it('shows a concise refresh failure while keeping valuation and fetch time available', () => {
   const data = dividendSummary()
-  vi.mocked(useWatchlistDividends).mockReturnValue({
+  const html = renderRow({
     loading: false,
     error: '网络连接失败',
     response: {
@@ -115,7 +115,6 @@ it('shows a concise refresh failure while keeping valuation and fetch time avail
       },
     },
   })
-  const html = renderRow()
   expect(html).toContain('更新失败</span>')
   expect(html).not.toContain('更新中')
   expect(html).toContain('获取于 10/20 09:00')
@@ -125,11 +124,10 @@ it('shows a concise refresh failure while keeping valuation and fetch time avail
 })
 
 it('does not substitute data from another company or year on the first failed request', () => {
-  vi.mocked(useWatchlistDividends).mockReturnValue({
+  const html = renderRow({
     loading: false,
     error: '网络连接失败',
   })
-  const html = renderRow()
   expect(html).toContain('分红加载失败')
   expect(html).not.toContain('更新失败 · 使用')
   expect(html).toContain('class="yield-value">—</strong>')
@@ -137,7 +135,7 @@ it('does not substitute data from another company or year on the first failed re
 it('shows share changes as information while keeping cash, yield and target visible', () => {
   const data = dividendSummary()
   data.referenceDividend.notices = [{ code: 'SHARE_BASIS_CHANGED' }]
-  vi.mocked(useWatchlistDividends).mockReturnValue({
+  const html = renderRow({
     loading: false,
     response: {
       data,
@@ -149,7 +147,6 @@ it('shows share changes as information while keeping cash, yield and target visi
       },
     },
   })
-  const html = renderRow()
   expect(html).toContain(
     '<span class="dividend-notice dividend-notice--info">有送转</span>',
   )
@@ -174,7 +171,7 @@ it.each([
             : 'INCOMPLETE_FETCH',
       },
     ]
-    vi.mocked(useWatchlistDividends).mockReturnValue({
+    const html = renderRow({
       loading: false,
       response: {
         data,
@@ -186,7 +183,6 @@ it.each([
         },
       },
     })
-    const html = renderRow()
     expect(html).toContain(
       `<span class="row-status" role="status">${message}</span>`,
     )
