@@ -1,5 +1,6 @@
 import type { Issue } from '../../shared/api'
 import { SourceDataError, SourceError } from './errors'
+import { readReportPage } from './eastmoney-stream'
 import { object, readJson, request, type Fetcher } from './http'
 
 type PageRequest = (fields: Record<string, string>) => URL | Request
@@ -17,10 +18,12 @@ export async function* eastmoneyPages(
     pageSize,
     maxPages,
     signal,
+    onRows,
   }: {
     pageSize: number
     maxPages: number
     signal?: AbortSignal
+    onRows?: (rows: unknown[]) => Promise<void>
   },
 ) {
   let pages = 1,
@@ -43,10 +46,14 @@ export async function* eastmoneyPages(
       PAGE_TIMEOUT,
       'eastmoney',
     )
-    const body = object(await readJson(response, 'eastmoney'), 'eastmoney')
+    const { body: raw, delivered } = onRows
+      ? await readReportPage(response, budget, onRows)
+      : { body: await readJson(response, 'eastmoney'), delivered: 0 }
+    const body = object(raw, 'eastmoney')
     // Only the first page can declare an empty history.
     if (
       page === 1 &&
+      !delivered &&
       body.success === false &&
       body.code === 9201 &&
       body.result === null
@@ -72,7 +79,7 @@ export async function* eastmoneyPages(
     } else if (pages !== result.pages || count !== result.count) {
       throw new SourceDataError('eastmoney', 'Changing pagination')
     }
-    if (!result.data.length && count !== 0)
+    if (!delivered && !result.data.length && count !== 0)
       throw new SourceDataError('eastmoney', 'Empty non-final page')
     yield {
       rows: result.data as unknown[],

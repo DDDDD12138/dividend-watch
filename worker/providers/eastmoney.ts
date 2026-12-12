@@ -192,14 +192,24 @@ async function normalizeDividends(
 // Eastmoney returns at most 500 rows per page for this report.
 const SUMMARY_PAGE_SIZE = 500
 
-/** Release closed groups by page. The last company may continue on the next page. */
-export async function* recentDividendGroups(
+export async function fetchRecentDividends(
   fetcher: Fetcher,
   codes: string[],
-  firstYear: number,
-  at: Date,
-  signal: AbortSignal,
-  maxPages: number,
+  {
+    firstYear,
+    at,
+    signal,
+    maxPages,
+    onCompany,
+    onPage,
+  }: {
+    firstYear: number
+    at: Date
+    signal: AbortSignal
+    maxPages: number
+    onCompany: (code: string, value: EastmoneyResult | null) => void
+    onPage: (pages: number) => void
+  },
 ) {
   const selection = codes.map((code) => `"${code}"`).join(',')
   const parameters = {
@@ -208,52 +218,67 @@ export async function* recentDividendGroups(
     sortColumns: 'SECURITY_CODE,REPORT_DATE',
     sortTypes: '1,-1',
   }
-  const pending = new Map<string, unknown[]>(codes.map((code) => [code, []]))
-  let current = '',
-    count = 0,
-    pagesRead = 0
-  const pages = eastmoneyPages(fetcher, eastmoneyRequest, parameters, {
-    pageSize: SUMMARY_PAGE_SIZE,
-    maxPages,
-    signal,
-  })
-  for await (const page of pages) {
-    pagesRead++
-    count += page.rows.length
-    if (count > page.count || (page.last && count !== page.count))
-      throw new SourceDataError('eastmoney', 'Dividend count mismatch')
+  const pending = new Set(codes)
+  let current = ''
+  let rows: unknown[] = []
+  let count = 0
+  let page = 1
 
-    const closed: string[] = []
-    for (const raw of page.rows) {
+  async function finish(code: string) {
+    signal.throwIfAborted()
+    pending.delete(code)
+    let value: EastmoneyResult | null
+    try {
+      value = await normalizeDividends(code, {
+        rows,
+        pagesRead: page,
+        fetchedAt: at.toISOString(),
+        fetchedRecords: rows.length,
+        completeFetch: true,
+        issues: [],
+      })
+    } catch (error) {
+      if (!(error instanceof SourceError)) throw error
+      value = null
+    }
+    onCompany(code, value)
+    rows = []
+  }
+
+  // Only a change of code closes a company. Its rows can span chunks and pages.
+  async function consume(batch: unknown[]) {
+    signal.throwIfAborted()
+    for (const raw of batch) {
       const code = object(raw, 'eastmoney').SECURITY_CODE
       if (typeof code !== 'string' || !pending.has(code) || code < current)
         throw new SourceDataError(
           'eastmoney',
           'Unexpected dividend order or code',
         )
-      if (current && current !== code) closed.push(current)
+      if (current && current !== code) await finish(current)
       current = code
-      pending.get(code)!.push(raw)
+      rows.push(raw)
+      count++
     }
+  }
 
-    // Only a verified final page can establish that a requested code has no rows.
-    for (const code of page.last ? pending.keys() : closed) {
-      const rows = pending.get(code)!
-      pending.delete(code)
-      try {
-        const value = await normalizeDividends(code, {
-          rows,
-          pagesRead,
-          fetchedAt: at.toISOString(),
-          fetchedRecords: rows.length,
-          completeFetch: true,
-          issues: [],
-        })
-        yield { code, value, pages: page.pages }
-      } catch (error) {
-        if (!(error instanceof SourceError)) throw error
-        yield { code, value: null, pages: page.pages }
-      }
+  const pages = eastmoneyPages(fetcher, eastmoneyRequest, parameters, {
+    pageSize: SUMMARY_PAGE_SIZE,
+    maxPages,
+    signal,
+    onRows: consume,
+  })
+  for await (const result of pages) {
+    const total = count + result.rows.length
+    if (total > result.count || (result.last && total !== result.count))
+      throw new SourceDataError('eastmoney', 'Dividend count mismatch')
+    await consume(result.rows)
+    if (result.last) {
+      if (current) await finish(current)
+      // Only the verified last page can establish that a code has no rows.
+      for (const code of pending) await finish(code)
     }
+    onPage(result.pages)
+    page++
   }
 }

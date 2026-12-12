@@ -15,6 +15,7 @@ import { readSummaries, summaryCode } from '../shared/dividendStream'
 import { loadSummaries } from '../src/features/watchlist/useWatchlistDividends'
 import { createApp } from '../worker/app'
 import { boundSummaries } from '../worker/summary-binding'
+import { summaryResponse } from '../worker/summary-stream'
 import { now } from './support/context'
 import { dividendRow, eastmoneyPage, reportParams } from './support/providers'
 
@@ -44,6 +45,189 @@ async function lines(response: Response) {
   for await (const result of readSummaries(response)) results.push(result)
   return results
 }
+
+function streamingReport() {
+  const put = vi.fn(async () => {})
+  const cancel = vi.fn()
+  let upstream!: ReadableStreamDefaultController<Uint8Array>
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      upstream = controller
+    },
+    cancel,
+  })
+  const app = createApp({
+    fetcher: async () => new Response(body),
+    now: () => now,
+    cache: { match: async () => undefined, put },
+  })
+  const send = (text: string) =>
+    upstream.enqueue(new TextEncoder().encode(text))
+  const response = app.request(path + '601398,601939,600000')
+  return { upstream, cancel, send, response, put }
+}
+
+const twoCompanies =
+  '{"result":{"pages":1,"data":[' +
+  JSON.stringify(bank) +
+  ',' +
+  JSON.stringify(dividendRow())
+
+it('publishes a closed company before the page ends, but caches only after validation', async () => {
+  const { upstream, send, response, put } = streamingReport()
+  const stream = readSummaries(await response)
+  send(twoCompanies)
+  expect((await stream.next()).value).toMatchObject({
+    data: { code: '601398' },
+  })
+  expect(put).not.toHaveBeenCalled()
+  send(
+    ',' +
+      JSON.stringify(
+        dividendRow({ REPORT_DATE: '2025-06-30', PRETAX_BONUS_RMB: 1 }),
+      ) +
+      '],"count":3},"success":true}',
+  )
+  upstream.close()
+  expect((await stream.next()).value).toMatchObject({
+    data: { code: '601939', referenceDividend: { cashPerShare: '0.3029' } },
+  })
+  expect((await stream.next()).value).toMatchObject({
+    data: {
+      code: '600000',
+      years: expect.arrayContaining([{ year: 2025, amount: null }]),
+    },
+  })
+  expect((await stream.next()).done).toBe(true)
+  expect(put).toHaveBeenCalledTimes(3)
+})
+
+it('publishes a closed company when a chunk ends at result but the root is still open', async () => {
+  const { upstream, send, response, put } = streamingReport()
+  const stream = readSummaries(await response)
+  send(twoCompanies + '],"count":2}')
+  expect((await stream.next()).value).toMatchObject({
+    data: { code: '601398' },
+  })
+  expect(put).not.toHaveBeenCalled()
+  send(',"success":true}')
+  upstream.close()
+  expect((await stream.next()).value).toMatchObject({
+    data: { code: '601939' },
+  })
+  expect((await stream.next()).value).toMatchObject({
+    data: { code: '600000' },
+  })
+  expect((await stream.next()).done).toBe(true)
+  expect(put).toHaveBeenCalledTimes(3)
+})
+
+it('keeps UTF-8 characters, escapes and nested values intact across arbitrary chunks', async () => {
+  const { upstream, response } = streamingReport()
+  const rows = [
+    {
+      ...bank,
+      IMPL_PLAN_PROFILE: '分红 }], "data":[{ \\ "',
+      extra: [{ a: '}' }],
+    },
+    { ...bank, REPORT_DATE: '2025-06-30', PRETAX_BONUS_RMB: 1 },
+    dividendRow(),
+  ]
+  const json = JSON.stringify(
+    {
+      version: 'v1',
+      result: { pages: 1, data: rows, count: rows.length },
+      success: true,
+    },
+    null,
+    2,
+  )
+  for (const byte of new TextEncoder().encode(json))
+    upstream.enqueue(Uint8Array.of(byte))
+  upstream.close()
+  const result = await lines(await response)
+  expect(result.map(summaryCode)).toEqual(['601398', '601939', '600000'])
+  expect(result[0]).toMatchObject({
+    data: { referenceDividend: { cashPerShare: '0.3029' } },
+  })
+  expect(result[1]).toMatchObject({
+    data: { referenceDividend: { cashPerShare: '0.2029' } },
+  })
+})
+
+it.each([
+  ['truncated JSON', ''],
+  ['trailing comma', ',],"count":2},"success":true}'],
+  [
+    'missing comma',
+    JSON.stringify(dividendRow()) + '],"count":3},"success":true}',
+  ],
+  ['wrong total', '],"count":3},"success":true}'],
+  ['rejected response', '],"count":2},"success":false}'],
+  ['lost connection', null],
+] as const)(
+  'keeps only already published groups and skips cache writes on %s',
+  async (_, tail) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { upstream, send, response, put } = streamingReport()
+    const stream = readSummaries(await response)
+    send(twoCompanies)
+    expect((await stream.next()).value).toMatchObject({
+      data: { code: '601398' },
+    })
+    if (tail === null) upstream.error(new Error('reset'))
+    else {
+      send(tail)
+      upstream.close()
+    }
+    expect((await stream.next()).value).toEqual(failed('601939'))
+    expect((await stream.next()).value).toEqual(failed('600000'))
+    expect((await stream.next()).done).toBe(true)
+    expect(put).not.toHaveBeenCalled()
+  },
+)
+
+it('cancels an open upstream body after the first company when the client disconnects', async () => {
+  const { send, response, cancel, put } = streamingReport()
+  const stream = readSummaries(await response)
+  send(twoCompanies)
+  expect((await stream.next()).value).toMatchObject({
+    data: { code: '601398' },
+  })
+  await stream.return(undefined)
+  expect(cancel).toHaveBeenCalledOnce()
+  expect(put).not.toHaveBeenCalled()
+})
+
+it('stops normalizing buffered companies when the reader cancels after the first result', async () => {
+  const codes = Array.from({ length: 17 }, (_, i) => String(600000 + i))
+  const rows = codes.map((code) =>
+    dividendRow({ SECURITY_CODE: code, SECUCODE: code + '.SH' }),
+  )
+  const digest = vi.spyOn(crypto.subtle, 'digest')
+  const { summaries } = dividendService(
+    {
+      fetcher: async () => eastmoneyPage(rows),
+      cache: new SourceCache(),
+      now: () => now,
+    },
+    { fetches: 64 },
+  )
+  const finished = deferred<void>()
+  const response = summaryResponse(codes, now, async (...args) => {
+    try {
+      await summaries(...args)
+    } finally {
+      finished.resolve()
+    }
+  })
+  const reader = response.body!.getReader()
+  expect((await reader.read()).done).toBe(false)
+  await reader.cancel()
+  await finished.promise
+  // One more digest may already have started when cancellation arrives.
+  expect(digest.mock.calls.length).toBeLessThanOrEqual(2)
+})
 
 it('streams closed groups before the next page, keeps split records together and waits to confirm empty codes', async () => {
   const second = deferred<Response>()

@@ -3,8 +3,8 @@ import type { DividendSummary, Issue } from '../../shared/api'
 import type { SummaryLoader } from '../summary-stream'
 import {
   fetchDividends,
+  fetchRecentDividends,
   isMissingPreDisclosureAmount,
-  recentDividendGroups,
   type EastmoneyResult,
 } from '../providers/eastmoney'
 import { buildDividendSummary, buildHistory } from './history'
@@ -77,39 +77,46 @@ export function dividendService(
       ? summaryLimit.subrequests - codes.length
       : summaryLimit.fetches
 
-    const results = recentDividendGroups(
-      fetcher,
-      missing,
-      firstYear,
-      at,
-      signal,
-      maxPages,
-    )
+    const pending: CachedSummary[] = []
     const writes: Promise<void>[] = []
-    try {
-      for await (const { code, value, pages } of results) {
-        if (signal.aborted) return
-        if (!value) {
-          emit({ code, error: { code: 'UPSTREAM_UNAVAILABLE' } })
-          continue
-        }
-        const data = buildDividendSummary(
-          buildHistory(code, value, at),
-          firstYear,
-        )
-        const issues = sourceIssues(value)
-        emit(sourceResult(data, 'eastmoney', { value, hit: false }, issues))
-        // Reserve all pages announced by the source before spending spare calls on writes.
-        const canWrite = !sharedBudget || writes.length + pages < maxPages
-        if (canWrite && isCacheableSummary(value)) {
-          const entry: CachedSummary = {
-            data,
-            fetchedAt: value.fetchedAt,
-            issues,
-          }
-          writes.push(cache.write(key(code), DIVIDEND_TTL, entry))
-        }
+    function publish(code: string, value: EastmoneyResult | null) {
+      if (signal.aborted) return
+      if (!value) {
+        emit({ code, error: { code: 'UPSTREAM_UNAVAILABLE' } })
+        return
       }
+      const data = buildDividendSummary(
+        buildHistory(code, value, at),
+        firstYear,
+      )
+      const issues = sourceIssues(value)
+      emit(sourceResult(data, 'eastmoney', { value, hit: false }, issues))
+      if (isCacheableSummary(value))
+        pending.push({ data, fetchedAt: value.fetchedAt, issues })
+    }
+
+    // The source reports success and total count after the rows.
+    function commitPage(pages: number) {
+      for (const entry of pending) {
+        if (
+          signal.aborted ||
+          (sharedBudget && writes.length + pages >= maxPages)
+        )
+          break
+        writes.push(cache.write(key(entry.data.code), DIVIDEND_TTL, entry))
+      }
+      pending.length = 0
+    }
+
+    try {
+      await fetchRecentDividends(fetcher, missing, {
+        firstYear,
+        at,
+        signal,
+        maxPages,
+        onCompany: publish,
+        onPage: commitPage,
+      })
     } finally {
       await Promise.all(writes)
     }
