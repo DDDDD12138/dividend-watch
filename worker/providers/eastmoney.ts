@@ -114,6 +114,18 @@ export async function normalizeRecord(
     raw,
   }
 }
+
+export function isMissingPreDisclosureAmount(
+  record: EastmoneyDividend,
+  issue: Issue,
+) {
+  return (
+    record.progress === '预披露' &&
+    issue.code === 'MISSING_FIELD' &&
+    issue.field === 'PRETAX_BONUS_RMB'
+  )
+}
+
 const dividendReport = {
   reportName: 'RPT_SHAREBONUS_DET',
   columns: 'ALL',

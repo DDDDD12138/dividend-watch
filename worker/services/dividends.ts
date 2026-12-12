@@ -3,6 +3,7 @@ import type { DividendSummary, Issue } from '../../shared/api'
 import type { SummaryLoader } from '../summary-stream'
 import {
   fetchDividends,
+  isMissingPreDisclosureAmount,
   recentDividendGroups,
   type EastmoneyResult,
 } from '../providers/eastmoney'
@@ -13,6 +14,13 @@ const DIVIDEND_TTL = 3600
 const SUMMARY_YEARS = 5
 const isCacheableHistory = (value: EastmoneyResult) =>
   value.completeFetch && value.records.every((record) => !record.issues.length)
+
+// Pre-disclosed amounts do not contribute to implemented totals or share notices.
+const isCacheableSummary = (value: EastmoneyResult) =>
+  value.completeFetch &&
+  value.records.every((record) =>
+    record.issues.every((issue) => isMissingPreDisclosureAmount(record, issue)),
+  )
 
 interface CachedSummary {
   data: DividendSummary
@@ -93,7 +101,7 @@ export function dividendService(
         emit(sourceResult(data, 'eastmoney', { value, hit: false }, issues))
         // Reserve all pages announced by the source before spending spare calls on writes.
         const canWrite = !sharedBudget || writes.length + pages < maxPages
-        if (canWrite && isCacheableHistory(value)) {
+        if (canWrite && isCacheableSummary(value)) {
           const entry: CachedSummary = {
             data,
             fetchedAt: value.fetchedAt,

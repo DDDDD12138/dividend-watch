@@ -439,6 +439,50 @@ describe('five-year dividend summary', () => {
     ])
   })
 
+  it('caches only the summary when a pre-disclosure lacks a cash amount', async () => {
+    const pending = dividendRow({
+      REPORT_DATE: '2026-06-30',
+      ASSIGN_PROGRESS: '预披露',
+      PRETAX_BONUS_RMB: null,
+    })
+    const fetcher = vi.fn(async () => eastmoneyPage([pending, dividendRow()]))
+    const app = createApp({ now: () => now, cache: new MemoryCache(), fetcher })
+    const first = await readSummary(app)
+    expect(first.data.referenceDividend.cashPerShare).toBe('0.2029')
+    expect(first.meta.issues).toMatchObject([
+      { code: 'MISSING_FIELD', field: 'PRETAX_BONUS_RMB' },
+    ])
+    expect(await readSummary(app)).toEqual({
+      data: first.data,
+      meta: { ...first.meta, cache: 'hit' },
+    })
+    expect(fetcher).toHaveBeenCalledOnce()
+
+    for (let i = 0; i < 2; i++) {
+      const detail = await (
+        await app.request('/api/companies/601939/dividends')
+      ).json()
+      expect(detail.meta.cache).toBe('miss')
+      expect(detail.meta.issues).toEqual(first.meta.issues)
+    }
+  })
+
+  it.each([
+    { ASSIGN_PROGRESS: '实施分配', PRETAX_BONUS_RMB: null },
+    { ASSIGN_PROGRESS: '预披露', PRETAX_BONUS_RMB: 'bad' },
+    { ASSIGN_PROGRESS: '预披露', PRETAX_BONUS_RMB: null, IT_RATIO: 'bad' },
+    { ASSIGN_PROGRESS: null, PRETAX_BONUS_RMB: null },
+  ])('does not cache summaries with other record issues: %j', async (row) => {
+    const cache = new MemoryCache()
+    const app = createApp({
+      now: () => now,
+      cache,
+      fetcher: async () => eastmoneyPage([dividendRow(row)]),
+    })
+    await readSummary(app)
+    expect(cache.entries.size).toBe(0)
+  })
+
   it('keeps incomplete totals unknown and retries unassigned records', async () => {
     const app = createApp({
       now: () => now,
