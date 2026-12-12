@@ -41,10 +41,7 @@ export function requestError(error: unknown): string {
   if (error instanceof TypeError) return '网络连接失败，请重试'
   return error instanceof Error ? error.message : '请求失败，请重试'
 }
-export async function requestResponse(path: string, signal: AbortSignal) {
-  const response = await fetch(path, {
-    signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
-  })
+async function checkResponse(response: Response) {
   if (!response.ok) {
     let body: unknown
     try {
@@ -54,14 +51,54 @@ export async function requestResponse(path: string, signal: AbortSignal) {
     }
     throw new Error(apiErrorMessage(body))
   }
-  return response
 }
-export async function request<T>(
+
+// Keep the idle timer active until the caller finishes reading the body.
+export async function requestResponse<T>(
+  path: string,
+  signal: AbortSignal,
+  read: (response: Response) => Promise<T>,
+): Promise<T> {
+  const idle = new AbortController()
+  const combined = AbortSignal.any([signal, idle.signal])
+  let timer: ReturnType<typeof setTimeout> | undefined
+  function resetTimer() {
+    clearTimeout(timer)
+    timer = setTimeout(() => {
+      idle.abort(new DOMException('Response idle', 'TimeoutError'))
+    }, 30_000)
+  }
+
+  resetTimer()
+  try {
+    let response = await fetch(path, { signal: combined })
+    if (response.body) {
+      resetTimer()
+      const activity = new TransformStream<Uint8Array, Uint8Array>({
+        transform(chunk, controller) {
+          if (chunk.byteLength) resetTimer()
+          controller.enqueue(chunk)
+        },
+      })
+      const body = response.body.pipeThrough(activity, { signal: combined })
+      response = new Response(body, response)
+    }
+    await checkResponse(response)
+    return await read(response)
+  } catch (error) {
+    // Browsers can surface an aborted response.json() as a network error.
+    combined.throwIfAborted()
+    throw error
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+export function request<T>(
   path: string,
   signal: AbortSignal,
 ): Promise<ApiResponse<T>> {
-  const response = await requestResponse(path, signal)
-  return response.json() as Promise<ApiResponse<T>>
+  return requestResponse(path, signal, (response) => response.json())
 }
 // Refreshes retain the last successful response for this path, never for a different resource.
 export function useResource<T>(

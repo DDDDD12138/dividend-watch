@@ -19,6 +19,7 @@ import { now } from './support/context'
 import { dividendRow, eastmoneyPage, reportParams } from './support/providers'
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
@@ -321,6 +322,38 @@ it('uses the available service calls for a full batch and isolates one broken st
       (row) => 'error' in row && row.error.code === 'UPSTREAM_UNAVAILABLE',
     ),
   ).toHaveLength(MAX_SUMMARY_GROUP_SIZE)
+})
+
+it('keeps streamed results when the body stalls, counting partial lines as activity', async () => {
+  vi.useFakeTimers()
+  let stream!: ReadableStreamDefaultController<Uint8Array>
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      stream = controller
+    },
+  })
+  vi.stubGlobal('fetch', async () => new Response(body))
+  const items: Record<
+    string,
+    { response?: ApiResponse<DividendSummary>; error?: string }
+  > = {}
+  const done = loadSummaries(
+    ['601398', '601939'],
+    new AbortController().signal,
+    (update) => Object.assign(items, update(items)),
+  )
+  const encoder = new TextEncoder()
+  await vi.advanceTimersByTimeAsync(20_000)
+  stream.enqueue(encoder.encode('{"data":{"code":"601398"}}\n'))
+  await vi.advanceTimersByTimeAsync(20_000)
+  stream.enqueue(encoder.encode('{"data":'))
+  await vi.advanceTimersByTimeAsync(29_999)
+  expect(items['601398'].response?.data.code).toBe('601398')
+  expect(items['601939']).toBeUndefined()
+  await vi.advanceTimersByTimeAsync(1)
+  await done
+  expect(items['601939'].error).toBe('请求超时，请重试')
+  expect(vi.getTimerCount()).toBe(0)
 })
 
 it('reads split UTF-8 and coalesced lines, keeping the last successful response for unfinished rows', async () => {

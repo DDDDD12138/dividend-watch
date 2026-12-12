@@ -75,3 +75,63 @@ describe('client error presentation', () => {
     ).toEqual(response)
   })
 })
+
+describe('API idle timeout', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('allows a JSON download to exceed 30 seconds while data is arriving', async () => {
+    vi.useFakeTimers()
+    let stream!: ReadableStreamDefaultController<Uint8Array>
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        stream = controller
+      },
+    })
+    vi.stubGlobal('fetch', async () => new Response(body))
+    const result = request('/api/test', new AbortController().signal)
+    const encoder = new TextEncoder()
+    await vi.advanceTimersByTimeAsync(20_000)
+    stream.enqueue(encoder.encode('{"data":'))
+    await vi.advanceTimersByTimeAsync(20_000)
+    stream.enqueue(encoder.encode('[]}'))
+    stream.close()
+    await expect(result).resolves.toEqual({ data: [] })
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('times out while waiting for response headers', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal(
+      'fetch',
+      (_path: string, { signal }: { signal: AbortSignal }) =>
+        new Promise((_, reject) => {
+          signal.addEventListener('abort', () =>
+            reject(new TypeError('Failed to fetch')),
+          )
+        }),
+    )
+    const result = request('/api/test', new AbortController().signal)
+    const timedOut = expect(result).rejects.toMatchObject({
+      name: 'TimeoutError',
+    })
+    await vi.advanceTimersByTimeAsync(30_000)
+    await timedOut
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('cancels a stalled body immediately when the caller aborts', async () => {
+    vi.useFakeTimers()
+    const cancel = vi.fn()
+    vi.stubGlobal(
+      'fetch',
+      async () => new Response(new ReadableStream({ cancel })),
+    )
+    const controller = new AbortController()
+    const result = request('/api/test', controller.signal)
+    await vi.advanceTimersByTimeAsync(1)
+    controller.abort()
+    await expect(result).rejects.toMatchObject({ name: 'AbortError' })
+    expect(cancel).toHaveBeenCalledOnce()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+})

@@ -19,23 +19,22 @@ export const loadSummaries: WatchlistLoader<DividendState> = async (
   const pending = new Set(codes)
   let failure = '分红数据传输中断，请重试'
   try {
-    const response = await requestResponse(
-      `/api/dividend-summaries?codes=${codes.join(',')}`,
-      signal,
-    )
-    for await (const line of readSummaries(response)) {
-      const code = summaryCode(line)
-      if (!pending.delete(code)) continue
-      publish((previous) => ({
-        [code]:
-          'data' in line
-            ? { response: line }
-            : {
-                response: previous[code]?.response,
-                error: apiErrorMessage(line),
-              },
-      }))
-    }
+    const path = `/api/dividend-summaries?codes=${codes.join(',')}`
+    await requestResponse(path, signal, async (response) => {
+      for await (const line of readSummaries(response)) {
+        const code = summaryCode(line)
+        if (!pending.delete(code)) continue
+        publish((previous) => ({
+          [code]:
+            'data' in line
+              ? { response: line }
+              : {
+                  response: previous[code]?.response,
+                  error: apiErrorMessage(line),
+                },
+        }))
+      }
+    })
   } catch (error) {
     if (!(error instanceof SyntaxError)) failure = requestError(error)
   }
