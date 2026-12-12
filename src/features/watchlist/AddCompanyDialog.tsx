@@ -91,10 +91,10 @@ export function AddCompanyDialog({
                   disabled={added}
                   onClick={() => {
                     onAdd(company)
-                    setNotice(`已添加 ${company.name}`)
+                    setNotice(`已关注 ${company.name}`)
                   }}
                 >
-                  {added ? '已关注' : '添加'}
+                  {added ? '已关注' : '关注'}
                 </Button>
               </li>
             )
@@ -115,13 +115,13 @@ export function AddCompanyDialog({
                 </div>
                 <Button
                   variant="text"
-                  aria-label={`移除 ${names[code] ?? code}`}
+                  aria-label={`取消关注 ${names[code] ?? code}`}
                   onClick={() => {
                     onRemove(code)
-                    setNotice(`已移除 ${names[code] ?? code}`)
+                    setNotice(`已取消关注 ${names[code] ?? code}`)
                   }}
                 >
-                  移除
+                  取消关注
                 </Button>
               </li>
             ))}

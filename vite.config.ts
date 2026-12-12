@@ -1,6 +1,7 @@
 import react from '@vitejs/plugin-react'
 import { cloudflare } from '@cloudflare/vite-plugin'
 import { defineConfig } from 'vite'
+import { publicPages } from './build/public-pages.tsx'
 import { cloudflareRedirects } from './build/cloudflare-redirects.ts'
 import { prerenderNotFound } from './build/prerender-not-found.ts'
 
@@ -8,6 +9,7 @@ import { prerenderNotFound } from './build/prerender-not-found.ts'
 export default defineConfig({
   plugins: [
     react(),
+    publicPages(),
     cloudflare({
       auxiliaryWorkers: [{ configPath: 'wrangler.summaries.jsonc' }],
     }),

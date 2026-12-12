@@ -5,7 +5,7 @@ import type { Preferences } from './model'
 import './sort-menu.css'
 
 const options = [
-  { value: 'added', label: '按添加顺序' },
+  { value: 'added', label: '按关注顺序' },
   { value: 'yield', label: '股息率从高到低' },
 ] as const
 

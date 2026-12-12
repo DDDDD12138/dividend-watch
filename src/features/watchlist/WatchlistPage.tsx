@@ -15,6 +15,10 @@ import type { Company } from '../../../shared/api'
 import { percent, timeLabel } from '../../lib/format'
 import { CompanyOverviewDialog } from '../company/CompanyOverviewDialog'
 import { useCompanyOverviewNavigation } from '../company/useCompanyOverviewNavigation'
+import { homePage } from '../../../shared/public-pages'
+import { PageMetadata } from '../../pages/PageMetadata'
+import { DividendExamples, WatchlistHeading } from './WatchlistIntro'
+import { WatchlistTable } from './WatchlistTable'
 import './watchlist.css'
 
 export function WatchlistPage() {
@@ -67,7 +71,7 @@ export function WatchlistPage() {
   function add(company: Company) {
     if (!watchlist.add(company)) return
     setAddedNames((previous) => ({ ...previous, [company.code]: company.name }))
-    setNotice(`已添加 ${company.name}`)
+    setNotice(`已关注 ${company.name}`)
   }
   function remove(code: string) {
     watchlist.remove(code)
@@ -76,25 +80,21 @@ export function WatchlistPage() {
       delete next[code]
       return next
     })
-    setNotice(`已移除 ${names[code] ?? code}`)
+    setNotice(`已取消关注 ${names[code] ?? code}`)
   }
+  const empty = codes.length === 0
+  const addCompanyButton = (
+    <Button variant="primary" onClick={() => setAdding(true)}>
+      <Plus />
+      添加关注
+    </Button>
+  )
   return (
     <main className="data-page watchlist-page">
+      <PageMetadata {...homePage} />
       <header className="page-heading">
-        <div>
-          <p className="eyebrow">YOUR DIVIDEND WATCHLIST</p>
-          <h1>我关注的公司</h1>
-          <p className="secondary">看看分红是否稳定，再看看现在的价格。</p>
-        </div>
-        <Button
-          variant="primary"
-          onClick={() => {
-            setAdding(true)
-          }}
-        >
-          <Plus />
-          添加公司
-        </Button>
+        <WatchlistHeading />
+        {!empty && addCompanyButton}
       </header>
       {storageError && (
         <p className="error-text" role="alert">
@@ -142,70 +142,46 @@ export function WatchlistPage() {
               )}
             </div>
 
-            <SortMenu value={sort} onChange={watchlist.setSort} />
-            <RefreshButton
-              refreshing={rows.loading}
-              onRefresh={() => {
-                setRevision((value) => value + 1)
-                setNotice('已请求刷新，数据将分别更新')
-              }}
-            />
+            {!empty && (
+              <>
+                <SortMenu value={sort} onChange={watchlist.setSort} />
+                <RefreshButton
+                  refreshing={rows.loading}
+                  onRefresh={() => {
+                    setRevision((value) => value + 1)
+                    setNotice('已请求刷新，数据将分别更新')
+                  }}
+                />
+              </>
+            )}
           </div>
         </div>
-        {quotes.error && codes.length > 0 && (
+        {quotes.error && !empty && (
           <p className="table-message error-text" role="status">
             {Object.values(quotes.items).some((item) => item.quote)
               ? '行情更新失败'
               : '行情加载失败'}
           </p>
         )}
-        {codes.length ? (
-          <table className="stock-table">
-            <colgroup>
-              <col className="col-company" />
-              <col className="col-trend" />
-              <col className="col-dividend" />
-              <col />
-              <col />
-              <col className="col-target" />
-              <col className="col-gap" />
-            </colgroup>
-            <thead>
-              <tr>
-                <th scope="col">公司</th>
-                <th scope="col">近 5 年分红 · 已实施合计</th>
-                <th scope="col">上一财年分红</th>
-                <th scope="col">当前价</th>
-                <th scope="col">参考股息率</th>
-                <th scope="col" className="target-cell">
-                  目标价格
-                </th>
-                <th scope="col">距目标价格</th>
-              </tr>
-            </thead>
-            <tbody>
-              {codes.map((code) => (
-                <StockRow
-                  key={code}
-                  registerElement={registerElement}
-                  code={code}
-                  name={names[code] ?? code}
-                  {...rows.items[code]}
-                  onOpenOverview={openOverview}
-                />
-              ))}
-            </tbody>
-          </table>
+        {!empty ? (
+          <WatchlistTable>
+            {codes.map((code) => (
+              <StockRow
+                key={code}
+                registerElement={registerElement}
+                code={code}
+                name={names[code] ?? code}
+                {...rows.items[code]}
+                onOpenOverview={openOverview}
+              />
+            ))}
+          </WatchlistTable>
         ) : (
           <div className="empty-state">
-            <span className="empty-mark" aria-hidden="true">
-              <Plus />
-            </span>
-            <h2>从第一家公司开始</h2>
-            <p className="secondary">
-              添加你关注的公司，查看历史分红与目标价格。
-            </p>
-            <Button onClick={() => setAdding(true)}>添加关注</Button>
+            <h2>你还没有关注任何公司</h2>
+            <p className="secondary">关注后，可以在这里对比各家公司的股息率</p>
+            {addCompanyButton}
+            <DividendExamples />
           </div>
         )}
         <p className="table-footer">

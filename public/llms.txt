@@ -1,14 +1,16 @@
-# Dividend Watch
+# 股息观察 DivWatch (Dividend Watch)
+
+> 股息观察的自选列表用于对比沪深北 A 股公司的近 5 年分红与参考股息率，并按期望股息率计算目标价格。自选公司和设置保存在当前浏览器中。
 
 > Dividend Watch is a tool for exploring dividend history for Chinese A-share companies and calculating target prices based on a desired dividend yield.
 
 Search by company name or stock code, manage a watchlist, and view annual dividend summaries and individual dividend records.
 
-Select a company on the homepage to view its dividend details at `/dividends/{code}`, where `{code}` is the six-digit stock code, including any leading zeros.
+Dividend Watch is a single-page application. Start on the homepage and enable JavaScript to search for a company or open its dividend history.
 
 ## Links
 
-- [Homepage](https://divwatch.top/): Company search, watchlist, and dividend overview.
+- [Homepage](https://divwatch.top/): Compare five years of dividends, reference yields and the gap to target prices on a personal watchlist.
 - [Mainland China access](https://cn.divwatch.top/): Alternative access to Dividend Watch for users in mainland China.
-- [Sitemap](https://divwatch.top/sitemap.xml): Index of public pages.
+- [Sitemap](https://divwatch.top/sitemap.xml): Lists the homepage and selected company dividend pages.
 - [Crawling rules](https://divwatch.top/robots.txt): Follow these rules, fetch only what is needed, and avoid repeated requests.

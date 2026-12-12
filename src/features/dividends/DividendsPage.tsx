@@ -42,6 +42,8 @@ import {
 import { isPreListing } from './listing'
 import { useYearEndPrices } from './yearEndPrices'
 import { ChartViewProvider } from './ChartViewport'
+import { dividendPage } from '../../../shared/public-pages'
+import { PageMetadata } from '../../pages/PageMetadata'
 import './dividends.css'
 
 export function DividendsPage() {
@@ -50,6 +52,11 @@ export function DividendsPage() {
     return (
       <main className="data-page history-page">
         <CompanyReturnLink code={code} />
+        <PageMetadata
+          noIndex
+          title="股票代码无效 · 股息观察"
+          description="请输入六位股票代码。"
+        />
         <h1>股票代码无效</h1>
       </main>
     )
@@ -147,12 +154,6 @@ function CompanyDividends({ code }: { code: string }) {
   useLayoutEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' })
   }, [])
-  useEffect(() => {
-    document.title = `${company?.name ?? code} · 分红记录`
-    return () => {
-      document.title = '股息观察'
-    }
-  }, [code, company])
   const register = useCallback(
     (id: string, section: YearSectionHandle | null) => {
       if (!section) return
@@ -222,6 +223,7 @@ function CompanyDividends({ code }: { code: string }) {
   }
   return (
     <main className="data-page history-page">
+      <PageMetadata {...dividendPage(code, company?.name)} />
       <CompanyReturnLink code={code} />
       <header className="history-heading">
         <div>
