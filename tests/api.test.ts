@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { MAX_SUMMARY_CODES } from '../shared/batches'
+import { MAX_QUOTE_SYMBOLS, MAX_SUMMARY_CODES } from '../shared/batches'
 import type {
   ApiResponse,
   Company,
@@ -281,8 +281,10 @@ describe('cache TTL', () => {
   })
 })
 
-it('fetches 50 symbols in one cold Tencent request without any identity lookup', async () => {
-  const codes = Array.from({ length: 50 }, (_, index) => String(600000 + index))
+it('fetches a full batch of symbols in one cold Tencent request without any identity lookup', async () => {
+  const codes = Array.from({ length: MAX_QUOTE_SYMBOLS }, (_, index) =>
+    String(600000 + index),
+  )
   const symbols = codes.map((code) => 'sh' + code).join(',')
   const fetcher = vi.fn(
     async () =>

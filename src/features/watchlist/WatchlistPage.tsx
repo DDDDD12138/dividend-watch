@@ -3,7 +3,6 @@ import { useCallback, useRef, useState } from 'react'
 import { FastScroll } from '../../components/FastScroll'
 import { Button } from '../../components/Button'
 import { RefreshButton } from '../../components/RefreshButton'
-import { MAX_WATCHLIST_SIZE } from '../../../shared/api'
 import { validYield } from './model'
 import { StockRow } from './StockRow'
 import { SortMenu } from './SortMenu'
@@ -264,7 +263,6 @@ export function WatchlistPage() {
           }
           name={names[overviewCode]}
           followed={followedCodes.includes(overviewCode)}
-          followLimitReached={followedCodes.length >= MAX_WATCHLIST_SIZE}
           followError={storageError}
           onFollow={add}
           onUnfollow={() => remove(overviewCode)}

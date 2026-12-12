@@ -7,17 +7,23 @@ export function parseQuotes(
   fetchedAt: string,
   symbols: string[],
 ): QuoteItem[] {
-  const matches = [...body.matchAll(/v_((?:sh|sz|bj)\d{6})="([^"]*)"/g)]
+  const rows = new Map<string, string | null>()
+  for (const [, symbol, row] of body.matchAll(
+    /v_((?:sh|sz|bj)\d{6})="([^"]*)"/g,
+  )) {
+    // Duplicate rows are ambiguous even if the last one looks valid.
+    rows.set(symbol, rows.has(symbol) ? null : row)
+  }
   return symbols.map((symbol): QuoteItem => {
     const code = symbol.slice(2)
-    const rows = matches.filter((match) => match[1] === symbol)
-    if (rows.length !== 1)
+    const row = rows.get(symbol)
+    if (row == null)
       return {
         symbol,
         quote: null,
         error: { code: 'QUOTE_UNAVAILABLE' },
       }
-    const fields = rows[0][2].split('~')
+    const fields = row.split('~')
     if (fields.length < 31 || fields[2] !== code || !fields[1]?.trim())
       return {
         symbol,

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MAX_QUOTE_SYMBOLS } from '../shared/batches'
 import { createApp } from '../worker/app'
 import * as history from '../worker/services/history'
 import * as money from '../shared/money'
@@ -48,7 +49,10 @@ describe('API error contract', () => {
     'symbols=sh601939,',
     'symbols=sh601939&symbols=sh601398',
     'symbols=' +
-      Array.from({ length: 51 }, (_, i) => 'sh' + (600000 + i)).join(','),
+      Array.from(
+        { length: MAX_QUOTE_SYMBOLS + 1 },
+        (_, i) => 'sh' + (600000 + i),
+      ).join(','),
   ])(
     'rejects invalid quote parameters before contacting any upstream: %s',
     async (query) => {

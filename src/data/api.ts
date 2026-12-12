@@ -1,16 +1,15 @@
 import { useEffect, useState } from 'react'
-import {
-  MAX_WATCHLIST_SIZE,
-  type ApiErrorCode,
-  type ApiResponse,
-  type DividendHistory,
+import { MAX_QUOTE_SYMBOLS, MAX_SUMMARY_CODES } from '../../shared/batches'
+import type {
+  ApiErrorCode,
+  ApiResponse,
+  DividendHistory,
 } from '../../shared/api'
-import { MAX_SUMMARY_CODES } from '../../shared/batches'
 
 const unavailableMessage = '数据暂不可用，请稍后重试'
 const errorMessages: Record<ApiErrorCode, string> = {
   INVALID_QUERY: '请输入 1–50 字符的公司名称或代码',
-  INVALID_SYMBOLS: `请提供最多 ${MAX_WATCHLIST_SIZE} 个带 sh、sz 或 bj 前缀的六位股票代码`,
+  INVALID_SYMBOLS: `请提供最多 ${MAX_QUOTE_SYMBOLS} 个带 sh、sz 或 bj 前缀的六位股票代码`,
   INVALID_CODES: `请提供 1–${MAX_SUMMARY_CODES} 个六位股票代码`,
   INVALID_CODE: '股票代码必须为六位数字',
   UNSUPPORTED_COMPANY: '暂不支持该公司',

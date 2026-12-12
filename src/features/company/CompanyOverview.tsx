@@ -1,12 +1,11 @@
 import { ArrowRight, Check, Plus } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router'
-import {
-  MAX_WATCHLIST_SIZE,
-  type Company,
-  type CompanyProfile,
-  type DividendHistory,
-  type Quote,
+import type {
+  Company,
+  CompanyProfile,
+  DividendHistory,
+  Quote,
 } from '../../../shared/api'
 import { calculateMetrics, calculateTargetPrice } from '../../../shared/money'
 import { Button } from '../../components/Button'
@@ -31,7 +30,6 @@ interface Props {
   quoteStatus: string | null
   dividendStatus: string | null
   followed: boolean
-  followLimitReached: boolean
   followError: string
   onFollow: (company: Company) => void
   onUnfollow: () => void
@@ -84,7 +82,6 @@ export function CompanyOverview({
   quoteStatus,
   dividendStatus,
   followed,
-  followLimitReached,
   followError,
   onFollow,
   onUnfollow,
@@ -120,7 +117,7 @@ export function CompanyOverview({
           <Button
             className="overview-follow"
             aria-label={followed ? '取消关注' : '关注'}
-            disabled={!followed && (followLimitReached || !company)}
+            disabled={!followed && !company}
             onClick={() => {
               if (followed) onUnfollow()
               else if (company) onFollow(company)
@@ -138,11 +135,6 @@ export function CompanyOverview({
         {followError && (
           <p className="error-text" role="alert">
             {followError}
-          </p>
-        )}
-        {!followed && followLimitReached && (
-          <p className="overview-follow-limit">
-            最多关注 {MAX_WATCHLIST_SIZE} 家公司
           </p>
         )}
         <div className="overview-profile" aria-busy={profile.loading}>

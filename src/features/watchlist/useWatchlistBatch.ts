@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { batches } from '../../../shared/batches'
 
 type BatchUpdate<T> = (previous: Record<string, T>) => Record<string, T>
 
@@ -12,6 +13,7 @@ export type WatchlistLoader<T> = (
 export function useWatchlistBatch<T>(
   keys: string[],
   revision: number,
+  batchSize: number,
   load: WatchlistLoader<T>,
 ) {
   const key = keys.join(',')
@@ -57,31 +59,31 @@ export function useWatchlistBatch<T>(
       if (!retainedControllers.has(controller)) controller.abort()
     }
     const added = currentKeys.filter((id) => !requests.has(id))
-    if (!added.length) return
+    for (const batch of batches(added, batchSize)) {
+      const controller = new AbortController()
+      for (const id of batch) requests.set(id, controller)
 
-    const controller = new AbortController()
-    for (const id of added) requests.set(id, controller)
+      function publish(changes: BatchUpdate<T>) {
+        if (controller.signal.aborted) return
+        setSnapshot((previous) => {
+          const items = { ...previous.items }
+          const visible = new Set(previous.key.split(','))
+          const updates = changes(previous.items)
+          for (const id of Object.keys(updates)) {
+            if (!visible.has(id) || requests.get(id) !== controller) continue
+            items[id] = { ...updates[id], revision }
+          }
+          return { ...previous, items }
+        })
+      }
 
-    function publish(changes: BatchUpdate<T>) {
-      if (controller.signal.aborted) return
-      setSnapshot((previous) => {
-        const items = { ...previous.items }
-        const visible = new Set(previous.key.split(','))
-        const updates = changes(previous.items)
-        for (const id of Object.keys(updates)) {
-          if (!visible.has(id) || requests.get(id) !== controller) continue
-          items[id] = { ...updates[id], revision }
-        }
-        return { ...previous, items }
+      // A mount immediately cleaned up by React StrictMode should never reach the network.
+      queueMicrotask(() => {
+        if (!controller.signal.aborted)
+          void load(batch, controller.signal, publish)
       })
     }
-
-    // A mount immediately cleaned up by React StrictMode should never reach the network.
-    queueMicrotask(() => {
-      if (!controller.signal.aborted)
-        void load(added, controller.signal, publish)
-    })
-  }, [key, revision, load])
+  }, [key, revision, batchSize, load])
 
   return {
     items: snapshot.items,

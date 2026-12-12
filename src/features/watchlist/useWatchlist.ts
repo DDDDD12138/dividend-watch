@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
-  MAX_WATCHLIST_SIZE,
   stockSymbol,
   type ApiResponse,
   type Company,
@@ -55,11 +54,7 @@ export function usePreferences() {
   const { preferences, update, storageError } = useStoredPreferences()
   function add({ code, market }: StockIdentity) {
     return update((latest) => {
-      if (
-        latest.entries.length >= MAX_WATCHLIST_SIZE ||
-        latest.entries.some((entry) => entry.code === code)
-      )
-        return latest
+      if (latest.entries.some((entry) => entry.code === code)) return latest
       return { ...latest, entries: [...latest.entries, { code, market }] }
     })
   }

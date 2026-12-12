@@ -12,7 +12,6 @@ type Props = Pick<
   | 'name'
   | 'expectedYield'
   | 'followed'
-  | 'followLimitReached'
   | 'followError'
   | 'onFollow'
   | 'onUnfollow'

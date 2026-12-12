@@ -1,4 +1,3 @@
-import { MAX_WATCHLIST_SIZE } from '../../../shared/api'
 import {
   defaultPreferences,
   hasMarket,
@@ -26,7 +25,6 @@ function parsePreferences(
 ): Preferences {
   if (
     !Array.isArray(entries) ||
-    entries.length > MAX_WATCHLIST_SIZE ||
     !entries.every(isEntry) ||
     new Set(entries.map((entry) => entry.code)).size !== entries.length
   )

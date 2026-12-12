@@ -71,6 +71,17 @@ it('reads all saved markets alongside unknown markets', () => {
   expect(readPreferences()).toEqual({ preferences, error: '' })
 })
 
+it('round-trips a watchlist larger than one API request', () => {
+  mockStorage(legacy)
+  const entries = Array.from({ length: 501 }, (_, i) => ({
+    code: String(600000 + i),
+    market: 'SH' as const,
+  }))
+  const preferences = { ...defaultPreferences, entries }
+  expect(writePreferences(preferences)).toBe('')
+  expect(readPreferences()).toEqual({ preferences, error: '' })
+})
+
 it('leaves invalid saved settings intact', () => {
   const entry = { code: '601939', market: 'SH' }
   const stored = { version: 2, ...defaultPreferences }

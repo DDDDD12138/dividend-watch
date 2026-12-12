@@ -1,3 +1,4 @@
+import { MAX_SUMMARY_CODES } from '../../../shared/batches'
 import type { DividendSummary } from '../../../shared/api'
 import { readSummaries, summaryCode } from '../../../shared/dividendStream'
 import {
@@ -57,7 +58,12 @@ export function useWatchlistDividends(
   codes: string[],
   revision: number,
 ): Record<string, Resource<DividendSummary>> {
-  const batch = useWatchlistBatch(codes, revision, loadSummaries)
+  const batch = useWatchlistBatch(
+    codes,
+    revision,
+    MAX_SUMMARY_CODES,
+    loadSummaries,
+  )
   return Object.fromEntries(
     codes.map((code) => {
       const item = batch.items[code]

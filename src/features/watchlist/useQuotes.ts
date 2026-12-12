@@ -1,3 +1,4 @@
+import { MAX_QUOTE_SYMBOLS } from '../../../shared/batches'
 import type { ApiResponse, QuoteItem } from '../../../shared/api'
 import { requestError } from '../../data/api'
 import { reconcileQuotes, requestQuotes, type WatchlistQuote } from './quotes'
@@ -36,7 +37,12 @@ const loadQuotes: WatchlistLoader<QuoteState> = async (
 }
 
 export function useQuotes(symbols: string[], revision: number) {
-  const snapshot = useWatchlistBatch(symbols, revision, loadQuotes)
+  const snapshot = useWatchlistBatch(
+    symbols,
+    revision,
+    MAX_QUOTE_SYMBOLS,
+    loadQuotes,
+  )
   const items = Object.fromEntries(
     symbols.map((symbol) => {
       const item = snapshot.items[symbol]

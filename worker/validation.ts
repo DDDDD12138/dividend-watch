@@ -1,6 +1,6 @@
 import { chinaYear } from '../shared/time'
-import { MAX_WATCHLIST_SIZE, type ApiErrorCode } from '../shared/api'
-import { MAX_SUMMARY_CODES } from '../shared/batches'
+import type { ApiErrorCode } from '../shared/api'
+import { MAX_QUOTE_SYMBOLS, MAX_SUMMARY_CODES } from '../shared/batches'
 
 const codePattern = /^\d{6}$/
 type InputErrorCode = Extract<
@@ -48,7 +48,7 @@ export function stockSymbols(query: Record<string, string[]>) {
   return stockList(
     query,
     'symbols',
-    MAX_WATCHLIST_SIZE,
+    MAX_QUOTE_SYMBOLS,
     /^(sh|sz|bj)\d{6}$/,
     'INVALID_SYMBOLS',
   )
