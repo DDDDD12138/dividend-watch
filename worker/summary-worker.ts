@@ -1,13 +1,16 @@
 import { SourceCache } from './services/cache'
 import { dividendService } from './services/dividends'
 import { summaryResponse } from './summary-stream'
-import { GROUP_SIZE } from './summary-binding'
+import { FREE_SUBREQUESTS, MAX_SUMMARY_GROUP_SIZE } from '../shared/batches'
 
-const dividends = dividendService({
-  cache: new SourceCache(caches.default),
-  fetcher: fetch,
-  now: () => new Date(),
-})
+const dividends = dividendService(
+  {
+    cache: new SourceCache(caches.default),
+    fetcher: fetch,
+    now: () => new Date(),
+  },
+  { subrequests: FREE_SUBREQUESTS },
+)
 
 export default {
   async fetch(request: Request) {
@@ -15,7 +18,8 @@ export default {
       codes: string[]
       at: string
     }
-    if (codes.length > GROUP_SIZE) return new Response(null, { status: 400 })
+    if (codes.length > MAX_SUMMARY_GROUP_SIZE)
+      return new Response(null, { status: 400 })
     return summaryResponse(
       codes,
       new Date(at),

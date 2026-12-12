@@ -144,7 +144,7 @@ export interface AllocationHistory {
     completeFetch: boolean
   }
 }
-/** Shared limit for the watchlist and both list endpoints. */
+/** Shared limit for the watchlist and quotes. */
 export const MAX_WATCHLIST_SIZE = 50
 
 /** Unadjusted close of the last available trading day within a completed year. */

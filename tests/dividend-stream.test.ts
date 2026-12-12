@@ -4,6 +4,13 @@ import type {
   DividendSummary,
   DividendSummaryLine,
 } from '../shared/api'
+import {
+  FREE_SUBREQUESTS,
+  MAX_SUMMARY_CODES,
+  MAX_SUMMARY_GROUP_SIZE,
+} from '../shared/batches'
+import { dividendService } from '../worker/services/dividends'
+import { SourceCache } from '../worker/services/cache'
 import { readSummaries, summaryCode } from '../shared/dividendStream'
 import { loadSummaries } from '../src/features/watchlist/useWatchlistDividends'
 import { createApp } from '../worker/app'
@@ -168,9 +175,122 @@ it('cancels the upstream request when the downstream reader disconnects', async 
   expect(signal.aborted).toBe(true)
 })
 
-it('fans 50 codes out to bounded service calls and isolates one broken stream', async () => {
+async function coldGroup(pages: number, hits = 0) {
+  const codes = Array.from({ length: MAX_SUMMARY_GROUP_SIZE }, (_, i) =>
+    String(600000 + i),
+  )
+  const cached = new Set(codes.slice(0, hits))
+  const match = vi.fn(async (request: Request) => {
+    const code = request.url.split('/').at(-1)!
+    if (cached.has(code))
+      return Response.json({
+        expiresAt: now.getTime() + 1000,
+        value: { data: { code }, fetchedAt: now.toISOString(), issues: [] },
+      })
+  })
+  const put = vi.fn(async () => {})
+  const fetcher = vi.fn(async (input: URL | RequestInfo) => {
+    const page = Number((await reportParams(input)).get('pageNumber'))
+    const code = codes[Math.min(hits + page - 1, codes.length - 1)]
+    return eastmoneyPage(
+      [dividendRow({ SECURITY_CODE: code, SECUCODE: code + '.SH' })],
+      pages,
+      pages,
+    )
+  })
+  const cache = new SourceCache({ match, put }, () => now)
+  const { summaries } = dividendService(
+    { fetcher, cache, now: () => now },
+    { subrequests: FREE_SUBREQUESTS },
+  )
+  const rows = await lines(
+    await createApp({ summaries }).request(path + codes.join(',')),
+  )
+  return {
+    codes,
+    rows,
+    reads: match.mock.calls.length,
+    fetched: fetcher.mock.calls.length,
+    writes: put.mock.calls.length,
+  }
+}
+
+it.each([
+  // Source pages, cache hits, writes.
+  [1, 0, 24],
+  [2, 0, 24],
+  [3, 0, 23],
+  [3, 1, 23],
+  [21, 0, 5],
+  [26, 0, 0],
+])(
+  'reserves %i pages before writing a full Free group with %i hits',
+  async (pages, hits, expectedWrites) => {
+    const { codes, rows, reads, fetched, writes } = await coldGroup(pages, hits)
+    expect(rows.filter((row) => 'data' in row)).toHaveLength(codes.length)
+    expect(reads).toBe(codes.length)
+    expect(fetched).toBe(pages)
+    expect(writes).toBe(expectedWrites)
+    expect(reads + fetched + writes).toBeLessThanOrEqual(50)
+  },
+)
+
+it('keeps closed groups but never caches or confirms incomplete results at the Free limit', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
-  const codes = Array.from({ length: 50 }, (_, i) => String(600000 + i))
+  const { codes, rows, fetched, writes } = await coldGroup(27)
+  expect(fetched).toBe(26)
+  expect(writes).toBe(0)
+  expect(rows.filter((row) => 'data' in row)).toHaveLength(23)
+  expect(rows.at(-1)).toEqual(failed(codes[23]))
+})
+
+it('posts all 744 missing codes in one form without splitting the direct query', async () => {
+  const codes = Array.from({ length: MAX_SUMMARY_CODES }, (_, i) =>
+    String(600000 + i),
+  )
+  const fetcher = vi.fn(async (_input: URL | RequestInfo) => eastmoneyPage([]))
+  const rows = await lines(
+    await createApp({ fetcher }).request(path + codes.join(',')),
+  )
+  expect(rows.map(summaryCode).sort()).toEqual(codes)
+  expect(rows.every((row) => 'data' in row)).toBe(true)
+  expect(fetcher).toHaveBeenCalledOnce()
+  expect(fetcher.mock.calls[0][0]).toMatchObject({
+    url: 'https://datacenter-web.eastmoney.com/api/data/v1/get',
+  })
+  const form = await reportParams(fetcher.mock.calls[0][0])
+  expect(form.get('pageSize')).toBe('500')
+  expect(form.get('filter')?.match(/\d{6}/g)).toEqual(codes)
+})
+
+it.each([
+  [24, [24]],
+  [25, [13, 12]],
+  [50, [17, 17, 16]],
+  [100, [20, 20, 20, 20, 20]],
+] as const)(
+  'balances %i codes across the fewest worker calls',
+  async (count, sizes) => {
+    const codes = Array.from({ length: count }, (_, i) => String(600000 + i))
+    const groups: string[][] = []
+    const summaries = boundSummaries({
+      fetch: async (request) => {
+        const { codes } = (await request.json()) as { codes: string[] }
+        groups.push(codes)
+        return new Response('')
+      },
+    })
+    await summaries(codes, now, () => {}, new AbortController().signal)
+    expect(groups.map((group) => group.length)).toEqual(sizes)
+    expect(groups.flat()).toEqual(codes)
+  },
+)
+
+it('uses the available service calls for a full batch and isolates one broken stream', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const codes = Array.from({ length: MAX_SUMMARY_CODES }, (_, i) =>
+    String(600000 + i),
+  )
   const groups: string[][] = []
   const child = createApp({
     now: () => now,
@@ -190,14 +310,17 @@ it('fans 50 codes out to bounded service calls and isolates one broken stream', 
   }
   const app = createApp({ summaries: boundSummaries(service), now: () => now })
   const rows = await lines(await app.request(path + codes.join(',')))
-  expect(groups.map((group) => group.length)).toEqual([13, 13, 13, 11])
+  expect(groups).toHaveLength(31)
+  expect(groups.every((group) => group.length === 24)).toBe(true)
   expect(rows.map(summaryCode).sort()).toEqual(codes)
-  expect(rows.filter((row) => 'data' in row)).toHaveLength(37)
+  expect(rows.filter((row) => 'data' in row)).toHaveLength(
+    codes.length - MAX_SUMMARY_GROUP_SIZE,
+  )
   expect(
     rows.filter(
       (row) => 'error' in row && row.error.code === 'UPSTREAM_UNAVAILABLE',
     ),
-  ).toHaveLength(13)
+  ).toHaveLength(MAX_SUMMARY_GROUP_SIZE)
 })
 
 it('reads split UTF-8 and coalesced lines, keeping the last successful response for unfinished rows', async () => {

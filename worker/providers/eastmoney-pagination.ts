@@ -4,8 +4,8 @@ import { object, readJson, request, type Fetcher } from './http'
 
 type PageRequest = (fields: Record<string, string>) => URL | Request
 
-const PAGE_SIZE = 100
-const MAX_PAGES = 20
+const HISTORY_PAGE_LIMIT = 20
+const HISTORY_PAGE_SIZE = 100
 const TOTAL_TIMEOUT = 20_000
 const PAGE_TIMEOUT = 10_000
 
@@ -13,19 +13,27 @@ export async function* eastmoneyPages(
   fetcher: Fetcher,
   buildRequest: PageRequest,
   parameters: Record<string, string>,
-  signal?: AbortSignal,
+  {
+    pageSize,
+    maxPages,
+    signal,
+  }: {
+    pageSize: number
+    maxPages: number
+    signal?: AbortSignal
+  },
 ) {
   let pages = 1,
     count = 0
   const timeout = AbortSignal.timeout(TOTAL_TIMEOUT)
   const budget = signal ? AbortSignal.any([signal, timeout]) : timeout
   for (let page = 1; page <= pages; page++) {
-    if (page > MAX_PAGES) throw new SourceError('eastmoney', 'Pagination limit')
+    if (page > maxPages) throw new SourceError('eastmoney', 'Pagination limit')
     const input = buildRequest({
       sortColumns: 'REPORT_DATE',
       sortTypes: '-1',
       ...parameters,
-      pageSize: String(PAGE_SIZE),
+      pageSize: String(pageSize),
       pageNumber: String(page),
     })
     const response = await request(
@@ -43,7 +51,7 @@ export async function* eastmoneyPages(
       body.code === 9201 &&
       body.result === null
     ) {
-      yield { rows: [], count: 0, last: true }
+      yield { rows: [], count: 0, last: true, pages: 1 }
       return
     }
     if (body.success !== true)
@@ -66,7 +74,12 @@ export async function* eastmoneyPages(
     }
     if (!result.data.length && count !== 0)
       throw new SourceDataError('eastmoney', 'Empty non-final page')
-    yield { rows: result.data as unknown[], count, last: page >= pages }
+    yield {
+      rows: result.data as unknown[],
+      count,
+      last: page >= pages,
+      pages: Math.max(1, pages),
+    }
   }
 }
 
@@ -82,11 +95,10 @@ export async function fetchEastmoneyPages(
     count = 0,
     completeFetch = true
   try {
-    for await (const page of eastmoneyPages(
-      fetcher,
-      buildRequest,
-      parameters,
-    )) {
+    for await (const page of eastmoneyPages(fetcher, buildRequest, parameters, {
+      pageSize: HISTORY_PAGE_SIZE,
+      maxPages: HISTORY_PAGE_LIMIT,
+    })) {
       pagesRead++
       rows.push(...page.rows)
       count = page.count

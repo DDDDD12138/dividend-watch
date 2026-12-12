@@ -1,5 +1,6 @@
 import { chinaYear } from '../shared/time'
 import { MAX_WATCHLIST_SIZE, type ApiErrorCode } from '../shared/api'
+import { MAX_SUMMARY_CODES } from '../shared/batches'
 
 const codePattern = /^\d{6}$/
 type InputErrorCode = Extract<
@@ -30,6 +31,7 @@ export function stockCode(code: string): string {
 function stockList(
   query: Record<string, string[]>,
   name: 'codes' | 'symbols',
+  limit: number,
   pattern: RegExp,
   error: InputErrorCode,
 ) {
@@ -37,20 +39,29 @@ function stockList(
   if (Object.keys(query).length !== 1 || values?.length !== 1)
     throw new InvalidInput(error)
   const items = [...new Set(values[0].split(',').map((value) => value.trim()))]
-  if (
-    items.length > MAX_WATCHLIST_SIZE ||
-    items.some((value) => !pattern.test(value))
-  )
+  if (items.length > limit || items.some((value) => !pattern.test(value)))
     throw new InvalidInput(error)
   return items
 }
 
 export function stockSymbols(query: Record<string, string[]>) {
-  return stockList(query, 'symbols', /^(sh|sz|bj)\d{6}$/, 'INVALID_SYMBOLS')
+  return stockList(
+    query,
+    'symbols',
+    MAX_WATCHLIST_SIZE,
+    /^(sh|sz|bj)\d{6}$/,
+    'INVALID_SYMBOLS',
+  )
 }
 
 export function stockCodes(query: Record<string, string[]>) {
-  return stockList(query, 'codes', codePattern, 'INVALID_CODES')
+  return stockList(
+    query,
+    'codes',
+    MAX_SUMMARY_CODES,
+    codePattern,
+    'INVALID_CODES',
+  )
 }
 
 export function priceYears(values: string[] = [], now: Date): number[] {

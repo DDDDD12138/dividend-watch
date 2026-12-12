@@ -24,7 +24,10 @@ function sourceIssues(value: EastmoneyResult) {
   return [...value.issues, ...value.records.flatMap((record) => record.issues)]
 }
 
-export function dividendService({ cache, fetcher, now }: SourceDependencies) {
+export function dividendService(
+  { cache, fetcher, now }: SourceDependencies,
+  summaryLimit: { subrequests: number } | { fetches: number },
+) {
   async function get(code: string) {
     const cached = await cache.get(
       `dividends/${code}`,
@@ -60,10 +63,23 @@ export function dividendService({ cache, fetcher, now }: SourceDependencies) {
     )
     if (!missing.length || signal.aborted) return
 
-    const groups = recentDividendGroups(fetcher, missing, firstYear, at, signal)
+    // Cloudflare charges reads, pages and writes together. EdgeOne counts fetches only.
+    const sharedBudget = 'subrequests' in summaryLimit
+    const maxPages = sharedBudget
+      ? summaryLimit.subrequests - codes.length
+      : summaryLimit.fetches
+
+    const results = recentDividendGroups(
+      fetcher,
+      missing,
+      firstYear,
+      at,
+      signal,
+      maxPages,
+    )
     const writes: Promise<void>[] = []
     try {
-      for await (const { code, value } of groups) {
+      for await (const { code, value, pages } of results) {
         if (signal.aborted) return
         if (!value) {
           emit({ code, error: { code: 'UPSTREAM_UNAVAILABLE' } })
@@ -75,7 +91,9 @@ export function dividendService({ cache, fetcher, now }: SourceDependencies) {
         )
         const issues = sourceIssues(value)
         emit(sourceResult(data, 'eastmoney', { value, hit: false }, issues))
-        if (isCacheableHistory(value)) {
+        // Reserve all pages announced by the source before spending spare calls on writes.
+        const canWrite = !sharedBudget || writes.length + pages < maxPages
+        if (canWrite && isCacheableHistory(value)) {
           const entry: CachedSummary = {
             data,
             fetchedAt: value.fetchedAt,

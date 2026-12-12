@@ -177,6 +177,9 @@ async function normalizeDividends(
   }
 }
 
+// Eastmoney returns at most 500 rows per page for this report.
+const SUMMARY_PAGE_SIZE = 500
+
 /** Release closed groups by page. The last company may continue on the next page. */
 export async function* recentDividendGroups(
   fetcher: Fetcher,
@@ -184,6 +187,7 @@ export async function* recentDividendGroups(
   firstYear: number,
   at: Date,
   signal: AbortSignal,
+  maxPages: number,
 ) {
   const selection = codes.map((code) => `"${code}"`).join(',')
   const parameters = {
@@ -196,7 +200,11 @@ export async function* recentDividendGroups(
   let current = '',
     count = 0,
     pagesRead = 0
-  const pages = eastmoneyPages(fetcher, eastmoneyRequest, parameters, signal)
+  const pages = eastmoneyPages(fetcher, eastmoneyRequest, parameters, {
+    pageSize: SUMMARY_PAGE_SIZE,
+    maxPages,
+    signal,
+  })
   for await (const page of pages) {
     pagesRead++
     count += page.rows.length
@@ -229,10 +237,10 @@ export async function* recentDividendGroups(
           completeFetch: true,
           issues: [],
         })
-        yield { code, value }
+        yield { code, value, pages: page.pages }
       } catch (error) {
         if (!(error instanceof SourceError)) throw error
-        yield { code, value: null }
+        yield { code, value: null, pages: page.pages }
       }
     }
   }

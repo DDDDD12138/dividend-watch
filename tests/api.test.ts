@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { MAX_SUMMARY_CODES } from '../shared/batches'
 import type {
   ApiResponse,
   Company,
@@ -42,7 +43,9 @@ describe('API contracts', () => {
     '/api/dividend-summaries?codes=601939&codes=600000',
     '/api/dividend-summaries?codes=601939&symbols=sh601939',
     '/api/dividend-summaries?codes=' +
-      Array.from({ length: 51 }, (_, i) => 600000 + i).join(','),
+      Array.from({ length: MAX_SUMMARY_CODES + 1 }, (_, i) => 600000 + i).join(
+        ',',
+      ),
     '/api/companies',
     '/api/companies?q= ',
     '/api/companies?q=a&q=b',

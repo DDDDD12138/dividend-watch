@@ -19,6 +19,9 @@ import {
   stockSymbols,
 } from './validation'
 
+// The direct loader runs inside a single EdgeOne function.
+const EDGEONE_FETCH_LIMIT = 64
+
 const errorStatus = {
   INVALID_QUERY: 400,
   INVALID_SYMBOLS: 400,
@@ -53,7 +56,9 @@ export function createApp(
   const quotes = quoteService({ cache, fetcher, now })
   const yearEndPrices = yearEndPriceService(dependencies)
   const profiles = profileService(dependencies)
-  const dividends = dividendService(dependencies)
+  const dividends = dividendService(dependencies, {
+    fetches: EDGEONE_FETCH_LIMIT,
+  })
   const allocations = allocationService(dependencies)
 
   const app = new Hono()

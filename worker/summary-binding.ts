@@ -1,8 +1,6 @@
+import { MAX_SUMMARY_GROUP_SIZE } from '../shared/batches'
 import { readSummaries, summaryCode } from '../shared/dividendStream'
 import type { SummaryLoader } from './summary-stream'
-
-// 13 reads + up to 20 source pages + 13 writes fit one Free invocation.
-export const GROUP_SIZE = 13
 
 export function boundSummaries(service: {
   fetch(request: Request): Promise<Response>
@@ -21,13 +19,17 @@ export function boundSummaries(service: {
       }
     }
 
+    // Use the fewest Worker calls and balance the remaining codes across them.
     const calls = []
-    for (let start = 0; start < codes.length; start += GROUP_SIZE) {
-      calls.push(relay(codes.slice(start, start + GROUP_SIZE)))
+    const count = Math.ceil(codes.length / MAX_SUMMARY_GROUP_SIZE)
+    let start = 0
+    for (let left = count; left > 0; left--) {
+      const size = Math.ceil((codes.length - start) / left)
+      calls.push(relay(codes.slice(start, start + size)))
+      start += size
     }
-    // Each stream finishes independently. The response marks only missing codes as failed.
-    const results = await Promise.allSettled(calls)
-    for (const result of results) {
+    // Finish independent streams before marking any missing codes as unavailable.
+    for (const result of await Promise.allSettled(calls)) {
       if (result.status === 'rejected' && !signal.aborted)
         console.error('Summary worker failed', result.reason)
     }

@@ -133,7 +133,7 @@ pnpm deploy:cloudflare
 
 脚本构建后先部署私有 Worker `dividend-watch-summaries`，再部署主 Worker `dividend-watch`。两次部署的说明均取最近一次 Git 提交的短哈希和标题。`pnpm deploy:cloudflare --dry-run` 可检查两份部署包。
 
-关注列表通过 `/api/dividend-summaries` 读取分红摘要流。主 Worker 使用 Service Binding `DIVIDEND_SUMMARIES` 合并每组最多 13 家公司的结果。每组最多读取 13 个缓存、请求 20 页来源并写入 13 个缓存，合计最多 46 次调用。本地开发与预览由 Vite 同时启动两个 Worker。
+关注列表通过 `/api/dividend-summaries` 读取分红摘要流。主 Worker 使用 Service Binding `DIVIDEND_SUMMARIES` 合并各组结果。按 [Free 计划的子请求配额](https://developers.cloudflare.com/workers/platform/limits/#cache-api-limits)，每个子 Worker 最多处理 24 家，先读缓存，再根据东方财富返回的总页数为分页留足额度，剩余次数用于写缓存。按 [Service Bindings 调用上限](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/#limits)，计入主 Worker 后每次最多分 31 组，共 744 家。实际请求使用尽可能少的组，各组公司数相差最多 1 家。本地开发与预览由 Vite 同时启动两个 Worker。
 
 ## 部署到腾讯 EdgeOne Pages
 
