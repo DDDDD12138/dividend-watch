@@ -1,6 +1,6 @@
 import { SourceDataError } from './errors'
 import type { CompanyProfile, Company, Issue } from '../../shared/api'
-import { eastmoneyUrl } from './eastmoney'
+import { eastmoneyRequest } from './eastmoney'
 import { date, object, readJson, request, type Fetcher } from './http'
 
 export async function fetchProfile(
@@ -10,15 +10,14 @@ export async function fetchProfile(
 ) {
   const issues: Issue[] = []
   const secucode = `${company.code}.${company.market}`
-  const url = new URL(eastmoneyUrl)
-  url.search = new URLSearchParams({
+  const input = eastmoneyRequest({
     reportName: 'RPT_F10_BASIC_ORGINFO',
     columns: 'SECUCODE,SECURITY_CODE,LISTING_DATE,MAIN_BUSINESS',
     filter: `(SECUCODE="${secucode}")`,
-  }).toString()
+  })
   const response = await request(
     fetcher,
-    url,
+    input,
     AbortSignal.timeout(6000),
     5000,
     'eastmoney',

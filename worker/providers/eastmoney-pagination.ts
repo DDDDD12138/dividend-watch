@@ -2,6 +2,8 @@ import type { Issue } from '../../shared/api'
 import { SourceDataError, SourceError } from './errors'
 import { object, readJson, request, type Fetcher } from './http'
 
+type PageRequest = (fields: Record<string, string>) => URL | Request
+
 const PAGE_SIZE = 100
 const MAX_PAGES = 20
 const TOTAL_TIMEOUT = 20_000
@@ -9,7 +11,7 @@ const PAGE_TIMEOUT = 10_000
 
 export async function* eastmoneyPages(
   fetcher: Fetcher,
-  endpoint: string,
+  buildRequest: PageRequest,
   parameters: Record<string, string>,
   signal?: AbortSignal,
 ) {
@@ -19,17 +21,16 @@ export async function* eastmoneyPages(
   const budget = signal ? AbortSignal.any([signal, timeout]) : timeout
   for (let page = 1; page <= pages; page++) {
     if (page > MAX_PAGES) throw new SourceError('eastmoney', 'Pagination limit')
-    const url = new URL(endpoint)
-    url.search = new URLSearchParams({
+    const input = buildRequest({
       sortColumns: 'REPORT_DATE',
       sortTypes: '-1',
       ...parameters,
       pageSize: String(PAGE_SIZE),
       pageNumber: String(page),
-    }).toString()
+    })
     const response = await request(
       fetcher,
-      url,
+      input,
       budget,
       PAGE_TIMEOUT,
       'eastmoney',
@@ -71,7 +72,7 @@ export async function* eastmoneyPages(
 
 export async function fetchEastmoneyPages(
   fetcher: Fetcher,
-  endpoint: string,
+  buildRequest: PageRequest,
   parameters: Record<string, string>,
   now: Date,
 ) {
@@ -81,7 +82,11 @@ export async function fetchEastmoneyPages(
     count = 0,
     completeFetch = true
   try {
-    for await (const page of eastmoneyPages(fetcher, endpoint, parameters)) {
+    for await (const page of eastmoneyPages(
+      fetcher,
+      buildRequest,
+      parameters,
+    )) {
       pagesRead++
       rows.push(...page.rows)
       count = page.count

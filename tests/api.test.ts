@@ -11,6 +11,7 @@ import { SourceCache, type ResponseCache } from '../worker/services/cache'
 import { now, bankCompanies } from './support/context'
 import {
   apiFetcher,
+  reportParams,
   dividendRow,
   eastmoneyPage,
   quoteText,
@@ -172,14 +173,15 @@ describe('API contracts', () => {
         expect(body.meta.cache).toBe(state)
       }
       expect(fetcher).toHaveBeenCalledOnce()
-      expect(new URL(String(fetcher.mock.calls[0][0])).hostname).toBe(
-        'datacenter-web.eastmoney.com',
-      )
+      expect(fetcher.mock.calls[0][0]).toMatchObject({
+        method: 'POST',
+        url: 'https://datacenter-web.eastmoney.com/api/data/v1/get',
+      })
     },
   )
   it('keeps company, quotes and dividend caches independent', async () => {
     const fetcher = vi.fn(async (input: string | URL | Request) =>
-      new URL(String(input)).hostname === 'qt.gtimg.cn'
+      String(input).includes('qt.gtimg.cn')
         ? new Response(null, { status: 503 })
         : apiFetcher(input),
     )
@@ -191,8 +193,9 @@ describe('API contracts', () => {
     ).json()) as ApiResponse<DividendHistory>
     expect(body.meta.cache).toBe('hit')
     expect(
-      fetcher.mock.calls.filter(([url]) =>
-        String(url).includes('datacenter-web'),
+      fetcher.mock.calls.filter(
+        ([input]) =>
+          input instanceof Request && input.url.includes('datacenter-web'),
       ),
     ).toHaveLength(1)
     expect(
@@ -222,17 +225,15 @@ describe('API contracts', () => {
   it('does not present rejected dividend identity as a successful empty history', async () => {
     const app = createApp({
       now: () => now,
-      fetcher: async (input) =>
-        new URL(String(input)).hostname === 'searchapi.eastmoney.com'
-          ? apiFetcher(input)
-          : Response.json({
-              success: true,
-              result: {
-                pages: 1,
-                count: 1,
-                data: [{ SECURITY_CODE: '600000' }],
-              },
-            }),
+      fetcher: async () =>
+        Response.json({
+          success: true,
+          result: {
+            pages: 1,
+            count: 1,
+            data: [{ SECURITY_CODE: '600000' }],
+          },
+        }),
     })
     expect((await app.request('/api/companies/601939/dividends')).status).toBe(
       503,
@@ -380,9 +381,10 @@ describe('five-year dividend summary', () => {
     const cache = new MemoryCache()
     const filters: (string | null)[] = []
     const fetcher = vi.fn(async (input: string | URL | Request) => {
-      const filter = new URL(String(input)).searchParams.get('filter')
+      const filter = (await reportParams(input)).get('filter')
       filters.push(filter)
-      if (filter === '(SECURITY_CODE="601939")') return apiFetcher(input)
+      if (filter === '(SECURITY_CODE="601939")')
+        return eastmoneyPage([dividendRow()])
       return eastmoneyPage([
         dividendRow({ REPORT_DATE: '2023-12-31', PRETAX_BONUS_RMB: 4 }),
         dividendRow({ PRETAX_BONUS_RMB: 0 }),

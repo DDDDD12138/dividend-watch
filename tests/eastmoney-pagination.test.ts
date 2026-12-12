@@ -7,6 +7,7 @@ import { SourceError } from '../worker/providers/errors'
 import { bankCompanies, bankIdentity, now } from './support/context'
 import {
   dividendRow,
+  reportParams,
   searchResponse,
   failedResponse,
   allocationRow,
@@ -122,8 +123,11 @@ describe.each(sources)('$name pagination contract', ({ name, row, load }) => {
     async (boundary) => {
       const entries = new Map<string, Response>()
       const source = vi.fn(async (input: string | URL | Request) => {
-        if (new URL(String(input)).searchParams.get('pageNumber') === '1')
-          return page([row()], 2, 2)
+        const params =
+          name === 'dividends'
+            ? await reportParams(input)
+            : new URL(String(input)).searchParams
+        if (params.get('pageNumber') === '1') return page([row()], 2, 2)
         const error = new Error('Network connection lost.')
         if (boundary === 'request') throw error
         return failedResponse(error)

@@ -5,6 +5,16 @@ import { SourceDataError, SourceError } from './errors'
 import { eastmoneyPages, fetchEastmoneyPages } from './eastmoney-pagination'
 export const eastmoneyUrl =
   'https://datacenter-web.eastmoney.com/api/data/v1/get'
+
+// EdgeOne requires URLSearchParams to be serialized before constructing a Request.
+export function eastmoneyRequest(fields: Record<string, string>) {
+  return new Request(eastmoneyUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams(fields).toString(),
+  })
+}
+
 export interface EastmoneyResult {
   records: EastmoneyDividend[]
   fetchedAt: string
@@ -118,7 +128,7 @@ export async function fetchDividends(
 ) {
   const page = await fetchEastmoneyPages(
     fetcher,
-    eastmoneyUrl,
+    eastmoneyRequest,
     {
       ...dividendReport,
       filter: `(SECURITY_CODE="${code}")`,
@@ -186,7 +196,7 @@ export async function* recentDividendGroups(
   let current = '',
     count = 0,
     pagesRead = 0
-  const pages = eastmoneyPages(fetcher, eastmoneyUrl, parameters, signal)
+  const pages = eastmoneyPages(fetcher, eastmoneyRequest, parameters, signal)
   for await (const page of pages) {
     pagesRead++
     count += page.rows.length

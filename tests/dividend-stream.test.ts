@@ -9,7 +9,7 @@ import { loadSummaries } from '../src/features/watchlist/useWatchlistDividends'
 import { createApp } from '../worker/app'
 import { boundSummaries } from '../worker/summary-binding'
 import { now } from './support/context'
-import { dividendRow, eastmoneyPage } from './support/providers'
+import { dividendRow, eastmoneyPage, reportParams } from './support/providers'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -51,11 +51,12 @@ it('streams closed groups before the next page, keeps split records together and
   expect((await stream.next()).value).toMatchObject({
     data: { code: '601398' },
   })
-  const query = new URL(fetcher.mock.calls[0][0]).searchParams
+  const query = await reportParams(fetcher.mock.calls[0][0])
   expect(query.get('filter')).toBe(
     `(SECURITY_CODE in ("601939","601398","600000"))(REPORT_DATE>='2021-01-01')`,
   )
   expect(query.get('sortColumns')).toBe('SECURITY_CODE,REPORT_DATE')
+  expect(query.get('pageNumber')).toBe('1')
   second.resolve(
     eastmoneyPage(
       [dividendRow({ REPORT_DATE: '2025-06-30', PRETAX_BONUS_RMB: 1 })],
@@ -73,6 +74,9 @@ it('streams closed groups before the next page, keeps split records together and
     },
   })
   expect((await stream.next()).done).toBe(true)
+  const nextPage = await reportParams(fetcher.mock.calls[1][0])
+  query.set('pageNumber', '2')
+  expect(Object.fromEntries(nextPage)).toEqual(Object.fromEntries(query))
 })
 
 it('keeps completed summaries on page failure and only queries unresolved companies on retry', async () => {
@@ -112,7 +116,7 @@ it('keeps completed summaries on page failure and only queries unresolved compan
   retry.resolve(eastmoneyPage([dividendRow()]))
   for await (const line of stream) expect(line).toHaveProperty('data')
   expect(
-    new URL(fetcher.mock.calls[2][0]).searchParams.get('filter'),
+    (await reportParams(fetcher.mock.calls[2][0])).get('filter'),
   ).not.toContain('601398')
 })
 

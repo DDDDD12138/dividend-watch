@@ -5,20 +5,21 @@ export type Fetcher = (
   input: string | URL | Request,
   init?: RequestInit,
 ) => Promise<Response>
+
 export async function request(
   fetcher: Fetcher,
-  url: string | URL,
+  input: string | URL | Request,
   parent: AbortSignal,
   timeout: number,
   source: DataSource,
 ): Promise<Response> {
   const signal = AbortSignal.any([parent, AbortSignal.timeout(timeout)])
-  const requestUrl = new URL(url)
+  const target = typeof input === 'string' ? new URL(input) : input
   let response: Response
   // Classify failures at the I/O boundary, not by runtime-specific error types.
   try {
     signal.throwIfAborted()
-    response = await fetcher(requestUrl, { signal, redirect: 'manual' })
+    response = await fetcher(target, { signal, redirect: 'manual' })
   } catch (error) {
     throw new SourceError(source, 'Source request failed', { cause: error })
   }

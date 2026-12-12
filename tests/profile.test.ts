@@ -2,7 +2,11 @@ import { describe, expect, it, vi } from 'vitest'
 import { fetchProfile } from '../worker/providers/profile'
 import { createApp } from '../worker/app'
 import { now } from './support/context'
-import { searchResponse, profileResponse } from './support/providers'
+import {
+  searchResponse,
+  profileResponse,
+  reportParams,
+} from './support/providers'
 
 const company = { code: '600941', market: 'SH', name: '中国移动' } as const
 
@@ -34,9 +38,9 @@ describe('market-specific company profile', () => {
   })
   it('requests the exact security and normalizes its listing date', async () => {
     const fetcher = vi.fn(async (input: string | URL | Request) => {
-      const url = new URL(String(input))
-      expect(url.searchParams.get('filter')).toBe('(SECUCODE="600941.SH")')
-      expect(url.searchParams.get('columns')).toBe(
+      const params = await reportParams(input)
+      expect(params.get('filter')).toBe('(SECUCODE="600941.SH")')
+      expect(params.get('columns')).toBe(
         'SECUCODE,SECURITY_CODE,LISTING_DATE,MAIN_BUSINESS',
       )
       return profileResponse()

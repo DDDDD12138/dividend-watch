@@ -92,6 +92,21 @@ export function quoteText(
   return `v_${market}${code}="${fields.join('~')}";`
 }
 
+export async function reportParams(input: URL | RequestInfo) {
+  if (
+    !(input instanceof Request) ||
+    input.method !== 'POST' ||
+    !input.headers
+      .get('content-type')
+      ?.startsWith('application/x-www-form-urlencoded') ||
+    new URL(input.url).search
+  )
+    throw new Error(
+      'Expected a report POST with all parameters in the form body',
+    )
+  return new URLSearchParams(await input.text())
+}
+
 // Minimal input for API orchestration/cache tests. Exact upstream request
 // parameters and real response formats are covered by provider-contracts.test.ts.
 export const apiFetcher: Fetcher = async (input, init) => {
@@ -112,16 +127,17 @@ export const apiFetcher: Fetcher = async (input, init) => {
       ),
     )
   }
-  if (
-    method === 'GET' &&
-    endpoint === 'https://datacenter-web.eastmoney.com/api/data/v1/get' &&
-    url.searchParams.get('reportName') === 'RPT_SHAREBONUS_DET' &&
-    url.searchParams.get('pageNumber') === '1'
-  ) {
-    if (url.searchParams.get('filter') === '(SECURITY_CODE="601939")')
-      return eastmoneyPage([dividendRow({ PRETAX_BONUS_RMB: 2 })])
-    if (url.searchParams.get('filter') === '(SECURITY_CODE="999999")')
-      return Response.json({ success: false, code: 9201, result: null })
+  if (endpoint === 'https://datacenter-web.eastmoney.com/api/data/v1/get') {
+    const params = await reportParams(input)
+    if (
+      params.get('reportName') === 'RPT_SHAREBONUS_DET' &&
+      params.get('pageNumber') === '1'
+    ) {
+      if (params.get('filter') === '(SECURITY_CODE="601939")')
+        return eastmoneyPage([dividendRow({ PRETAX_BONUS_RMB: 2 })])
+      if (params.get('filter') === '(SECURITY_CODE="999999")')
+        return Response.json({ success: false, code: 9201, result: null })
+    }
   }
   throw new Error(`Unexpected test request: ${method} ${url}`)
 }

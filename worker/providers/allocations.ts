@@ -71,7 +71,7 @@ export async function fetchAllocations(
 ) {
   const page = await fetchEastmoneyPages(
     fetcher,
-    allocationUrl,
+    (fields) => new URL(`${allocationUrl}?${new URLSearchParams(fields)}`),
     {
       reportName: 'RPT_F10_DIVIDEND_HISTOGRAM',
       columns:

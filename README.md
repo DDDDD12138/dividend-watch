@@ -139,7 +139,7 @@ pnpm deploy:cloudflare
 
 `*.workers.dev` 在中国大陆被阻断，自定义域名虽可访问，但 Cloudflare 免费计划把大陆流量导向美西节点，晚高峰丢包严重。EdgeOne Pages 作为第二个部署目标并存，业务代码两边共用，Cloudflare 链路不受影响。
 
-- `functions/api/[[default]].ts` 与 `functions/api/index.ts`：EdgeOne 入口，导出 `onRequest`，接管 `/api` 和 `/api/*`，其余路径由 Pages 提供静态文件并自带 SPA 回退。EdgeOne 单个函数直接执行整份列表的摘要查询，与 Cloudflare 共用摘要计算、逐家公司缓存和流式响应逻辑。
+- `functions/api/[[default]].ts` 与 `functions/api/index.ts`：EdgeOne 入口，导出 `onRequest`，接管 `/api` 和 `/api/*`，其余路径由 Pages 提供静态文件并自带 SPA 回退。EdgeOne 单个函数把未命中缓存的公司合并为一次分页查询，与 Cloudflare 共用东方财富 POST 表单请求、摘要计算、逐家公司缓存和流式响应逻辑。
 - `functions/edgeone-polyfills.ts`：按规范实现并安装 EdgeOne 运行时缺少的 `AbortSignal.timeout`、`AbortSignal.any` 和 `Response.json`（实测缺失，缺了后者缓存会静默失效）；原生存在时不触碰。行为由 `tests/edgeone-polyfills.test.ts` 覆盖。
 - `functions/edgeone-fetch.ts`：EdgeOne 的 `fetch` 会忽略 `RequestInit.signal`（实测 abort 后请求仍跑满），该包装在等待侧实现 signal 语义并通过 `createApp({ fetcher })` 注入，保证超时预算与 Cloudflare 一致。
 - `pnpm dev:edgeone`：本地 8088 端口运行的就是真实的 EdgeOne 边缘运行时（实测与线上一致：同样缺少上述 API、同样忽略 signal），可在不发布的情况下验证运行时行为。腾讯的运行时类型包 `@edgeone/ef-types` 自 2024 年起未更新且与实测不符，因此不作为类型检查依据；新用到的 Web API 是否被 EdgeOne 支持，以 `pnpm dev:edgeone` 实测为准。

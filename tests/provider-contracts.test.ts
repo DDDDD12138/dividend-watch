@@ -9,6 +9,7 @@ import { fetchYearEndPrices } from '../worker/providers/year-end-prices'
 import { fetchQuotes } from '../worker/providers/tencent'
 import type { Fetcher } from '../worker/providers/http'
 import captures from './fixtures/captures.json'
+import { reportParams } from './support/providers'
 import { bankCompanies, bankIdentity } from './support/context'
 
 const capturedAt = new Date(captures.capturedAt)
@@ -29,8 +30,12 @@ function source(
   return vi.fn<Fetcher>(async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : String(input))
     expect(`${url.origin}${url.pathname}`).toBe(endpoint)
-    expect([...url.searchParams]).toHaveLength(Object.keys(parameters).length)
-    expect(Object.fromEntries(url.searchParams)).toEqual(parameters)
+    const post =
+      endpoint === 'https://datacenter-web.eastmoney.com/api/data/v1/get'
+    const params = post ? await reportParams(input) : url.searchParams
+    if (!post) expect(new Request(input, init).method).toBe('GET')
+    expect([...params]).toHaveLength(Object.keys(parameters).length)
+    expect(Object.fromEntries(params)).toEqual(parameters)
     expect(init?.redirect).toBe('manual')
     return new Response(
       readFileSync(new URL(`./fixtures/${file}`, import.meta.url)),

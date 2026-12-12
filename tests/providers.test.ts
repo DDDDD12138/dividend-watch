@@ -2,7 +2,12 @@ import { describe, expect, it, vi } from 'vitest'
 import { normalizeRecord, fetchDividends } from '../worker/providers/eastmoney'
 import { parseQuotes } from '../worker/providers/tencent'
 import { request } from '../worker/providers/http'
-import { dividendRow, quoteText, eastmoneyPage } from './support/providers'
+import {
+  dividendRow,
+  quoteText,
+  eastmoneyPage,
+  reportParams,
+} from './support/providers'
 import { now } from './support/context'
 describe('source facts', () => {
   it('preserves unknown progress without translating or inventing fields', async () => {
@@ -107,7 +112,7 @@ describe('pagination', () => {
     const raw = dividendRow(),
       reversed = Object.fromEntries(Object.entries(raw).reverse())
     const fetcher = vi.fn(async (input: string | URL | Request) => {
-      const page = new URL(String(input)).searchParams.get('pageNumber')
+      const page = (await reportParams(input)).get('pageNumber')
       return eastmoneyPage([page === '1' ? raw : reversed], 2, 2)
     })
     const result = await fetchDividends(fetcher, '601939', now)
