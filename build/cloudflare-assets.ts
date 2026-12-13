@@ -1,9 +1,9 @@
 import type { Plugin } from 'vite'
 import { pagePaths } from '../shared/page-routes.ts'
 
-export function cloudflareRedirects(): Plugin {
+export function cloudflareAssets(): Plugin {
   return {
-    name: 'cloudflare-redirects',
+    name: 'cloudflare-assets',
     apply: 'build',
     applyToEnvironment: (environment) => environment.name === 'client',
     generateBundle() {
@@ -14,6 +14,11 @@ export function cloudflareRedirects(): Plugin {
         type: 'asset',
         fileName: '_redirects',
         source: `${rules.join('\n')}\n`,
+      })
+      this.emitFile({
+        type: 'asset',
+        fileName: '_headers',
+        source: '/*.txt\n  Content-Type: text/plain; charset=utf-8\n',
       })
     },
   }
