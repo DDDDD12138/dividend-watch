@@ -5,7 +5,9 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderIndex, renderSitemap } from '../build/public-pages'
 import { WatchlistPage } from '../src/features/watchlist/WatchlistPage'
+import { PageMetadata } from '../src/pages/PageMetadata'
 import {
+  brand,
   dividendPage,
   exampleCompanies,
   homePage,
@@ -126,8 +128,46 @@ describe('public dividend pages', () => {
     expect(links).toContain('/dividends/000001')
   })
 
-  it('does not canonicalize the shared SPA fallback to the homepage', () => {
-    expect(renderIndex(template)).not.toContain('rel="canonical"')
+  it('publishes a single WebSite identity in the static head', () => {
+    const head = renderIndex(template).split('</head>')[0]
+    const scripts = [
+      ...head.matchAll(
+        /<script type="application\/ld\+json">(.*?)<\/script>/gs,
+      ),
+    ]
+    expect(scripts).toHaveLength(1)
+    expect(JSON.parse(scripts[0][1])).toEqual({
+      '@context': 'https://schema.org',
+      '@type': 'WebSite',
+      name: brand,
+      alternateName: ['股息观察', 'DivWatch'],
+      url: siteOrigin + '/',
+      inLanguage: 'zh-CN',
+    })
+  })
+
+  it('shares a site preview without assigning a page URL to the SPA fallback', () => {
+    const html = renderIndex(template)
+    expect(html).toContain(`property="og:site_name" content="${brand}"`)
+    expect(html).toContain(`property="og:title" content="${homePage.title}"`)
+    expect(html).toContain(
+      `property="og:image" content="${siteOrigin}/icon-512.png"`,
+    )
+    expect(html).not.toContain('rel="canonical"')
+    expect(html).not.toContain('property="og:url"')
+  })
+
+  it('keeps Open Graph metadata aligned with the current route', () => {
+    for (const page of [homePage, dividendPage('600036')]) {
+      const html = renderToStaticMarkup(createElement(PageMetadata, page))
+      const url = siteOrigin + page.path
+      expect(html).toContain(`rel="canonical" href="${url}"`)
+      expect(html).toContain(`property="og:url" content="${url}"`)
+      expect(html).toContain(`property="og:title" content="${page.title}"`)
+      expect(html).toContain(
+        `property="og:description" content="${page.description}"`,
+      )
+    }
   })
 
   it('preserves the URL while a non-example stock resolves its name', () => {

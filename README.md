@@ -69,7 +69,9 @@ pnpm build
 
 [构建插件](build/public-pages.tsx)预渲染共用页头，将列表预览、计算方法和数据来源放在 `<noscript>` 中。预览与实际列表共用[表头](src/features/watchlist/WatchlistTable.tsx)，不预填个人自选和行情。构建时不下载或保存金融数据。
 
-启用 JavaScript 后，React 从本地读取自选列表。空列表中的“随便看看”链接来自 [exampleCompanies](shared/public-pages.ts)，打开详情时才请求数据。React 19 根据当前路由管理标题、描述和规范网址，共用模板不写死首页规范网址。
+共用模板包含站点级 `WebSite` JSON-LD 和默认的 Open Graph 分享信息。没有执行 JavaScript 的分享工具会读到相同的站点预览。React 19 根据当前路由更新标题和描述，并为有效页面设置规范网址和 `og:url`，避免将个股详情指向首页。
+
+启用 JavaScript 后，React 从本地读取自选列表。空列表中的“随便看看”链接来自 [exampleCompanies](shared/public-pages.ts)，打开详情时才请求数据。
 
 ## 网站图标
 

@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { Plugin } from 'vite'
 import {
+  brand,
   dividendPath,
   exampleCompanies,
   homePage,
@@ -61,9 +62,20 @@ function WatchlistPreview() {
 }
 
 export function renderIndex(template: string) {
-  // All SPA routes share this HTML. React sets the canonical URL after routing.
+  // All SPA routes share this HTML. Only the site identity has a fixed URL.
+  const website = {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    name: brand,
+    alternateName: ['股息观察', 'DivWatch'],
+    url: siteOrigin + homePage.path,
+    inLanguage: 'zh-CN',
+  }
   const head = renderToStaticMarkup(
-    <PageMetadata title={homePage.title} description={homePage.description} />,
+    <>
+      <PageMetadata title={homePage.title} description={homePage.description} />
+      <script type="application/ld+json">{JSON.stringify(website)}</script>
+    </>,
   )
   const content = renderToStaticMarkup(
     <main className="data-page watchlist-page">
