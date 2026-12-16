@@ -1,8 +1,8 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 
-export const apiFile = 'cloudflare/waf/block-invalid-api-paths.txt'
-export const scannerFile = 'cloudflare/waf/block-common-scanners.txt'
+export const fileProbesFile = 'cloudflare/waf/block-file-probes.txt'
+export const pathProbesFile = 'cloudflare/waf/block-path-and-api-probes.txt'
 const outputDir = 'cloudflare/waf/dist'
 const operators = new Map([
   ['and', '&&'],
@@ -36,7 +36,7 @@ export function compressWaf(source: string) {
 }
 
 if (import.meta.main) {
-  const rules = [apiFile, scannerFile].map((file) => {
+  const rules = [pathProbesFile, fileProbesFile].map((file) => {
     const source = readFileSync(file, 'utf8').trim()
     const compressed = compressWaf(source)
     if (!compressed || compressed.length > 4096) {
