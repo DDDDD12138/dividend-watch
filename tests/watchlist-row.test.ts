@@ -6,6 +6,7 @@ import type { DividendSummary } from '../shared/api'
 import type { Resource } from '../src/data/api'
 import { stockRowData } from '../src/features/watchlist/model'
 import { StockRow } from '../src/features/watchlist/StockRow'
+import { createYieldStore } from '../src/features/watchlist/yieldStore'
 import { bankCompanies, now } from './support/context'
 
 function dividendSummary(): DividendSummary {
@@ -41,6 +42,7 @@ const loadedQuote = { loading: false, failed: false, quote }
 function renderRow(
   summary: Resource<DividendSummary>,
   item: Parameters<typeof stockRowData>[1] = loadedQuote,
+  yieldStore = createYieldStore('5.5'),
 ) {
   return renderToStaticMarkup(
     createElement(
@@ -53,7 +55,8 @@ function renderRow(
           'tbody',
           {},
           createElement(StockRow, {
-            ...stockRowData(summary, item, '5.5'),
+            ...stockRowData(summary, item),
+            yieldStore,
             code: '601939',
             name: quote.name,
             onOpenOverview: vi.fn(),
@@ -77,12 +80,39 @@ it('keeps every row prop shallowly equal when another company updates', () => {
       },
     },
   }
-  const before = stockRowData(summary, loadedQuote, '5.5')
-  const after = stockRowData({ ...summary }, { ...loadedQuote }, '5.5')
+  const before = stockRowData(summary, loadedQuote)
+  const after = stockRowData({ ...summary }, { ...loadedQuote })
   for (const key of Object.keys(before) as (keyof typeof before)[]) {
     expect(after[key], key).toBe(before[key])
   }
-  expect(stockRowData(summary, loadedQuote, '6').targetPrice).toBe('5.00')
+  expect(before.referenceYield).toBe('0.03')
+  expect(before).not.toHaveProperty('targetPrice')
+})
+
+it('changes the target and gap without changing the reference yield', () => {
+  const summary: Resource<DividendSummary> = {
+    loading: false,
+    response: {
+      data: dividendSummary(),
+      meta: {
+        source: 'eastmoney',
+        fetchedAt: now.toISOString(),
+        cache: 'hit',
+        issues: [],
+      },
+    },
+  }
+  const store = createYieldStore('6')
+  const before = renderRow(summary, loadedQuote, store)
+  expect(before).toContain('¥5.00')
+  expect(before).toContain('50.0%')
+  store.publish('3')
+  const after = renderRow(summary, loadedQuote, store)
+  expect(after).toContain('已达到')
+  expect(after).not.toContain('需下跌')
+  for (const row of [before, after]) {
+    expect(row).toContain('class="yield-value">3.00%')
+  }
 })
 
 it.each([

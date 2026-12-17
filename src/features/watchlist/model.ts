@@ -4,7 +4,12 @@ import type {
   StockIdentity,
   Quote,
 } from '../../../shared/api'
-import { calculateMetrics, units } from '../../../shared/money'
+import {
+  calculateReferenceYield,
+  calculateTargetMetrics,
+  units,
+  yieldUnits,
+} from '../../../shared/money'
 import type { Resource } from '../../data/api'
 import { isUsableQuote, type WatchlistQuote } from './quotes'
 
@@ -27,7 +32,7 @@ export const defaultPreferences: Preferences = {
 }
 export function validYield(value: string): boolean {
   try {
-    calculateMetrics(null, null, value)
+    yieldUnits(value)
     return true
   } catch {
     return false
@@ -38,7 +43,7 @@ export function metricsFor(
   quote: Quote | null | undefined,
   expectedYield: string,
 ) {
-  return calculateMetrics(
+  return calculateTargetMetrics(
     cashPerShare ?? null,
     isUsableQuote(quote) ? quote.price : null,
     expectedYield,
@@ -47,23 +52,22 @@ export function metricsFor(
 export function stockRowData(
   summary: Resource<DividendSummary>,
   item: (WatchlistQuote & { loading: boolean; error?: string }) | undefined,
-  expectedYield: string,
 ) {
-  const metrics = metricsFor(
-    summary.response?.data.referenceDividend.cashPerShare,
-    item?.quote,
-    expectedYield,
-  )
+  const dividend = summary.response?.data.referenceDividend.cashPerShare
+  const quote = item?.quote ?? null
   // Only the original response and quote need object identity across stream updates.
   return {
     dividendResponse: summary.response,
     dividendLoading: summary.loading,
     dividendError: summary.error,
-    quote: item?.quote ?? null,
+    quote,
     quoteLoading: item?.loading ?? false,
     quoteFailed: item?.failed ?? false,
     quoteError: item?.error,
-    ...metrics,
+    referenceYield:
+      dividend != null && isUsableQuote(quote)
+        ? (calculateReferenceYield(dividend, quote.price) ?? undefined)
+        : undefined,
   }
 }
 export function compareYields(a: string | undefined, b: string | undefined) {

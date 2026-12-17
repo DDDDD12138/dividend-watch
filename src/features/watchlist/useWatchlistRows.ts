@@ -19,7 +19,6 @@ export function useWatchlistRows(
   codes: string[],
   symbolByCode: ReadonlyMap<string, string>,
   revision: number,
-  expectedYield: string,
 ) {
   const quotes = useQuotes([...symbolByCode.values()], revision)
   const summaries = useWatchlistDividends(codes, revision)
@@ -27,7 +26,7 @@ export function useWatchlistRows(
     codes.map((code) => {
       const symbol = symbolByCode.get(code)
       const item = symbol ? quotes.items[symbol] : undefined
-      return [code, stockRowData(summaries[code], item, expectedYield)]
+      return [code, stockRowData(summaries[code], item)]
     }),
   )
 

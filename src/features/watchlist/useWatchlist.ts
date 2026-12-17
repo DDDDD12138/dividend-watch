@@ -51,7 +51,8 @@ export function useCompanySearch(
   }
 }
 export function usePreferences() {
-  const { preferences, update, storageError } = useStoredPreferences()
+  const { entries, sort, yieldStore, update, storageError } =
+    useStoredPreferences()
   function add({ code, market }: StockIdentity) {
     return update((latest) => {
       if (latest.entries.some((entry) => entry.code === code)) return latest
@@ -67,18 +68,18 @@ export function usePreferences() {
   const companies = useMemo(
     () => ({
       symbolByCode: new Map(
-        preferences.entries
+        entries
           .filter(hasMarket)
           .map((entry) => [entry.code, stockSymbol(entry)]),
       ),
-      codes: preferences.entries.map((entry) => entry.code),
+      codes: entries.map((entry) => entry.code),
     }),
-    [preferences.entries],
+    [entries],
   )
   return {
     companies,
-    expectedYield: preferences.expectedYield,
-    sort: preferences.sort,
+    yieldStore,
+    sort,
     setExpectedYield: (expectedYield: string) =>
       update((latest) => ({ ...latest, expectedYield })),
     setSort: (sort: Preferences['sort']) =>

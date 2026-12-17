@@ -4,13 +4,13 @@ import { useDividends, useResource } from '../../data/api'
 import { dividendStatusFor } from '../dividends/model'
 import { quoteStatusFor } from '../watchlist/quotes'
 import { useQuotes } from '../watchlist/useQuotes'
+import { useSavedYield, type YieldStore } from '../watchlist/yieldStore'
 import { CompanyOverview } from './CompanyOverview'
 
 type Props = Pick<
   ComponentProps<typeof CompanyOverview>,
   | 'code'
   | 'name'
-  | 'expectedYield'
   | 'followed'
   | 'followError'
   | 'onFollow'
@@ -23,8 +23,10 @@ export function CompanyOverviewDialog({
   code,
   name,
   symbol,
+  yieldStore,
   ...props
-}: Props & { symbol?: string }) {
+}: Props & { symbol?: string; yieldStore: YieldStore }) {
+  const expectedYield = useSavedYield(yieldStore)
   const history = useDividends(code, 0)
   const [revision, setRevision] = useState(0)
   const profile = useResource<CompanyProfile>(
@@ -41,6 +43,7 @@ export function CompanyOverviewDialog({
     <CompanyOverview
       code={code}
       name={quote?.name ?? name}
+      expectedYield={expectedYield}
       quote={quote ?? null}
       history={history}
       {...props}

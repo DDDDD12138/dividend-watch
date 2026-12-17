@@ -507,6 +507,8 @@
   }
   .stock-table tbody tr {
     display: grid;
+    /* Keep each batch's target-price changes local without fixing card heights. */
+    contain: layout;
     grid-template-columns: repeat(6, minmax(0, 1fr));
     column-gap: var(--space-1);
     height: auto;

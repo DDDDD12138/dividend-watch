@@ -26,7 +26,7 @@ export function sumAmounts(values: (string | null)[]): string | null {
   if (!values.length || values.some((value) => value === null)) return null
   return decimal(values.reduce<bigint>((sum, value) => sum + units(value!), 0n))
 }
-function yieldUnits(value: string) {
+export function yieldUnits(value: string) {
   const y = units(value)
   if (y < 1_000_000n || y > 100n * SCALE)
     throw new Error('Yield must be between 0.01 and 100 percent')
@@ -45,6 +45,15 @@ function targetPrice(d: bigint, y: bigint) {
 function referenceYield(d: bigint, p: bigint) {
   return decimal((d * SCALE) / p)
 }
+function targetMetrics(d: bigint, p: bigint, y: bigint) {
+  const threshold = p * y
+  const drop = threshold - d * 100n * SCALE
+  return {
+    targetPrice: targetPrice(d, y),
+    requiredDrop: drop <= 0n ? '0' : decimal((drop * SCALE) / threshold),
+    reached: drop <= 0n,
+  }
+}
 export function calculateTargetPrice(
   dividend: string | null,
   expectedYieldPercent: string,
@@ -61,6 +70,16 @@ export function calculateReferenceYield(
   const p = priceUnits(price)
   return dividend === null ? null : referenceYield(units(dividend), p)
 }
+/** Only the values that change when the expected yield is adjusted. */
+export function calculateTargetMetrics(
+  dividend: string | null,
+  price: string | null,
+  expectedYieldPercent: string,
+) {
+  const y = yieldUnits(expectedYieldPercent)
+  if (dividend === null || price === null) return null
+  return targetMetrics(units(dividend), priceUnits(price), y)
+}
 /** Yield input is a percentage; returned yield/drop are fractional ratios. */
 export function calculateMetrics(
   dividend: string | null,
@@ -71,11 +90,8 @@ export function calculateMetrics(
   if (dividend === null || price === null) return null
   const d = units(dividend),
     p = priceUnits(price)
-  const drop = p * y - d * 100n * SCALE
   return {
     referenceYield: referenceYield(d, p),
-    targetPrice: targetPrice(d, y),
-    requiredDrop: drop <= 0n ? '0' : decimal((drop * SCALE) / (p * y)),
-    reached: drop <= 0n,
+    ...targetMetrics(d, p, y),
   }
 }

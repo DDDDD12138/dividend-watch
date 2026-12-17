@@ -2,17 +2,20 @@ import { LoaderCircle } from 'lucide-react'
 import { memo, useCallback } from 'react'
 import { Button } from '../../components/Button'
 import type { stockRowData } from './model'
-import { percent, percentOneDecimal, timeLabel } from '../../lib/format'
+import { percent, timeLabel } from '../../lib/format'
 import { Link } from 'react-router'
 import { dividendStatusFor, issueText } from '../dividends/model'
 import { DividendNotices } from '../dividends/DividendNotices'
 import { dividendNoticeText } from '../dividends/dividendNoticeContent'
 import { isUsableQuote, quoteStatusFor } from './quotes'
+import { TargetMetrics } from './TargetMetrics'
+import type { YieldStore } from './yieldStore'
 
 type Props = ReturnType<typeof stockRowData> & {
   registerElement?: (code: string, element: HTMLTableRowElement) => () => void
   code: string
   name: string
+  yieldStore: YieldStore
   onOpenOverview: (code: string) => void
 }
 export const StockRow = memo(function StockRow({
@@ -27,9 +30,7 @@ export const StockRow = memo(function StockRow({
   quoteFailed,
   quoteError,
   referenceYield,
-  targetPrice,
-  reached,
-  requiredDrop,
+  yieldStore,
   onOpenOverview,
 }: Props) {
   const ref = useCallback(
@@ -193,25 +194,12 @@ export const StockRow = memo(function StockRow({
           {referenceYield === undefined ? '—' : percent(referenceYield)}
         </strong>
       </td>
-      <td data-label="目标价格" className="target-cell">
-        <strong className="money-value">
-          {targetPrice === undefined ? '—' : `¥${targetPrice}`}
-        </strong>
-      </td>
-      <td data-label="距目标价格" className="gap-cell">
-        {requiredDrop !== undefined ? (
-          reached ? (
-            <span className="status-badge">已达到</span>
-          ) : (
-            <>
-              <span className="gap-label">需下跌 </span>
-              <strong>{percentOneDecimal(requiredDrop)}</strong>
-            </>
-          )
-        ) : (
-          '—'
-        )}
-      </td>
+      <TargetMetrics
+        code={code}
+        yieldStore={yieldStore}
+        dividend={reference?.cashPerShare}
+        quote={quote}
+      />
     </tr>
   )
 })

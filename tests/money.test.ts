@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   calculateMetrics,
   calculateReferenceYield,
+  calculateTargetMetrics,
   calculateTargetPrice,
   perShare,
   sumAmounts,
@@ -11,6 +12,9 @@ describe('exact money', () => {
   it.each([
     ['4.8', '83.99', '5.55'],
     ['0.3887', '7.07', '5.5'],
+    ['0.3887', '7.06', '5.5'],
+    ['0.55', '10', '5.5'],
+    ['0.55', '10', '5.50000001'],
     ['0', '0.01', '100'],
     ['0.00000001', '0.01', '0.01'],
   ])(
@@ -23,6 +27,11 @@ describe('exact money', () => {
       expect(metrics?.targetPrice).toBe(
         calculateTargetPrice(dividend, yieldPercent),
       )
+      expect(calculateTargetMetrics(dividend, price, yieldPercent)).toEqual({
+        targetPrice: metrics?.targetPrice,
+        requiredDrop: metrics?.requiredDrop,
+        reached: metrics?.reached,
+      })
     },
   )
   it('calculates a target without a quote, and a hypothetical yield without a live quote', () => {
@@ -72,5 +81,13 @@ describe('exact money', () => {
     for (const y of ['0', '0.001', '101'])
       expect(() => calculateMetrics('1', '10', y)).toThrow()
     expect(() => calculateMetrics('1', '0', '5.5')).toThrow()
+  })
+  it('requires both inputs for target metrics and validates the yield first', () => {
+    expect(calculateTargetMetrics(null, '10', '5.5')).toBeNull()
+    expect(calculateTargetMetrics('1', null, '5.5')).toBeNull()
+    expect(() => calculateTargetMetrics(null, null, '0')).toThrow()
+    expect(() => calculateTargetMetrics('1', '10', '100.00000001')).toThrow()
+    expect(() => calculateTargetMetrics('1', '1.001', '5.5')).toThrow()
+    expect(() => calculateTargetMetrics('1.000000001', '10', '5.5')).toThrow()
   })
 })

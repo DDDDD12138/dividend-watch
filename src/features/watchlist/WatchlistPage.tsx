@@ -3,7 +3,7 @@ import { useCallback, useRef, useState } from 'react'
 import { FastScroll } from '../../components/FastScroll'
 import { Button } from '../../components/Button'
 import { RefreshButton } from '../../components/RefreshButton'
-import { validYield } from './model'
+import { ExpectedYieldControl } from './ExpectedYieldControl'
 import { StockRow } from './StockRow'
 import { SortMenu } from './SortMenu'
 import { usePreferences } from './useWatchlist'
@@ -26,39 +26,34 @@ export function WatchlistPage() {
   const { overviewCode, openOverview, closeOverview } =
     useCompanyOverviewNavigation()
   const watchlist = usePreferences()
-  const { companies, expectedYield, sort, storageError } = watchlist
+  const { companies, sort, storageError, yieldStore } = watchlist
   const followedCodes = companies.codes
   const { codes: visibleCodes, symbolByCode } = useVisibleCompanies(
     companies,
     overviewCode !== null,
   )
   const [revision, setRevision] = useState(0)
-  const rows = useWatchlistRows(
-    visibleCodes,
-    symbolByCode,
-    revision,
-    expectedYield,
-  )
+  const rows = useWatchlistRows(visibleCodes, symbolByCode, revision)
   const { quotes } = rows
   const rowElements = useRef(new Map<string, HTMLTableRowElement>())
   const registerElement = useCallback(
     (code: string, element: HTMLTableRowElement) => {
       rowElements.current.set(code, element)
+      const unobserve = yieldStore.observe(code, element)
       return () => {
+        unobserve()
         rowElements.current.delete(code)
       }
     },
-    [],
+    [yieldStore],
   )
   const getItemElement = useCallback(
     (code: string) => rowElements.current.get(code) ?? null,
     [],
   )
-  const [yieldInput, setYieldInput] = useState(expectedYield)
   const [addedNames, setAddedNames] = useState<Record<string, string>>({})
   const [adding, setAdding] = useState(false)
   const [notice, setNotice] = useState('')
-  const invalidYield = !validYield(yieldInput)
   const codes = sort === 'yield' ? rows.order : visibleCodes
   const names = {
     ...addedNames,
@@ -112,36 +107,10 @@ export function WatchlistPage() {
             关注列表 <span>{codes.length} 家</span>
           </h2>
           <div className="toolbar-actions">
-            <div className="yield-control">
-              <label htmlFor="expected-yield">期望股息率</label>
-              <div className="yield-input">
-                <input
-                  id="expected-yield"
-                  type="number"
-                  min="0.01"
-                  max="100"
-                  step="any"
-                  required
-                  inputMode="decimal"
-                  autoComplete="off"
-                  value={yieldInput}
-                  aria-invalid={invalidYield}
-                  aria-describedby={invalidYield ? 'yield-error' : undefined}
-                  onChange={(event) => {
-                    const value = event.target.value
-                    setYieldInput(value)
-                    if (validYield(value)) watchlist.setExpectedYield(value)
-                  }}
-                />
-                <span>%</span>
-              </div>
-              {invalidYield && (
-                <span id="yield-error" className="error-text">
-                  请输入 0.01–100，当前按 {expectedYield}% 计算
-                </span>
-              )}
-            </div>
-
+            <ExpectedYieldControl
+              yieldStore={yieldStore}
+              onChange={watchlist.setExpectedYield}
+            />
             {!empty && (
               <>
                 <SortMenu value={sort} onChange={watchlist.setSort} />
@@ -168,6 +137,7 @@ export function WatchlistPage() {
             {codes.map((code) => (
               <StockRow
                 key={code}
+                yieldStore={yieldStore}
                 registerElement={registerElement}
                 code={code}
                 name={names[code] ?? code}
@@ -242,7 +212,7 @@ export function WatchlistPage() {
           followError={storageError}
           onFollow={add}
           onUnfollow={() => remove(overviewCode)}
-          expectedYield={expectedYield}
+          yieldStore={yieldStore}
           onClose={closeOverview}
         />
       )}
