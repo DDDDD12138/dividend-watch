@@ -5,7 +5,6 @@
   or http.request.uri.path wildcard "*/.svn*"
   or http.request.uri.path wildcard "*/.aws*"
   or http.request.uri.path wildcard "*/.ssh*"
-  or http.request.uri.path wildcard "*/.config*"
   or http.request.uri.path wildcard "*/.terraform*"
   or http.request.uri.path wildcard "*/.composer*"
   or http.request.uri.path wildcard "*/.npm*"
@@ -44,6 +43,7 @@
   or http.request.uri.path wildcard "*.enc*"
   or http.request.uri.path wildcard "*.md*"
   or http.request.uri.path wildcard "*.sh"
+  or http.request.uri.path wildcard "*.map"
 
   or http.request.uri.path wildcard "*.zip*"
   or http.request.uri.path wildcard "*.rar*"
@@ -75,6 +75,8 @@
   or http.request.uri.path wildcard "*/.ftpconfig"
   or http.request.uri.path wildcard "*%2f.env*"
   or http.request.uri.path wildcard "*%2f.aws%2f*"
+  or http.request.uri.path wildcard "*/%252eenv*"
+  or http.request.uri.path wildcard "*/%252egit*"
   or http.request.uri.path wildcard "*.p12"
   or http.request.uri.path wildcard "*.pfx"
 
@@ -98,6 +100,7 @@
     "/env.production.js"
     "/env-config.js"
     "/runtime-env.js"
+    "/runtime-config.js"
     "/config/runtime-env.js"
     "/config/index.js"
     "/settings.js"

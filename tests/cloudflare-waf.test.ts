@@ -39,7 +39,7 @@ function values(set: string) {
     .trim()
     .split(/\s+/)
     .map((item) => {
-      if (!/^"\/[\w./-]*"$/.test(item))
+      if (!/^"\/[\w./@-]*"$/.test(item))
         throw new Error(`无法识别 WAF 路径 ${item}`)
       return item.slice(1, -1)
     })
@@ -49,7 +49,7 @@ function values(set: string) {
 function probeMatcher(conditions: string) {
   const matches = conditions.split('||').map((clause) => {
     const wildcard = clause.match(
-      /^http\.request\.uri\.path wildcard "([\w./~%*-]+)"$/,
+      /^http\.request\.uri\.path wildcard "([\w./~%*@:-]+)"$/,
     )
     if (wildcard) {
       const pattern = wildcard[1].replaceAll('.', '\\.').replaceAll('*', '.*')
@@ -137,6 +137,7 @@ describe('Cloudflare WAF', () => {
     const examples = [
       '/app/.ENV.local',
       '/.git/config',
+      '/.config/app',
       '/index.php',
       '/.credentials',
       '/.secrets',
@@ -145,11 +146,19 @@ describe('Cloudflare WAF', () => {
       '/.ftpconfig',
       '/%2F.env.production',
       '/%2f.aws%2Fcredentials',
+      '/%252eenv',
+      '/%252Egit-credentials',
+      '/%252egit/config',
       '/certificates/divwatch.top.PFX',
       '/GoogleService-Info.plist',
       '/static/config.js',
       '/js/env.js',
       '/runtime-env.js',
+      '/runtime-config.js',
+      '/assets/env.js.map',
+      '/assets/index-example.css.map',
+      '/assets/site.map',
+      '/app.MAP',
       '/aws-exports.js',
     ]
     for (const path of examples) expect(files(path), path).toBe(true)
@@ -168,6 +177,10 @@ describe('Cloudflare WAF', () => {
       '/s3/bucket',
       '/graphql',
       '/api-docs/',
+      '/v2/api-docs',
+      '/v3/api-docs',
+      '/@vite/client',
+      '/@id/__vite-browser-external:NxTest',
       '/cgi-bin',
       '/cgi-bin/',
       '/backup',
@@ -202,7 +215,8 @@ describe('Cloudflare WAF', () => {
       '/assets/index-example.css',
       '/assets/config-example.js',
       '/assets/environment.js',
-      '/assets/env.js.map',
+      '/assets/env.js.svg',
+      '/assets/index-example.js.map.svg',
       '/assets/logo%2Fsmall.svg',
       '/assets/secretariat.js',
       '/graphql-guide',
@@ -210,7 +224,9 @@ describe('Cloudflare WAF', () => {
       '/docs/',
       '/.well-known/acme-challenge/example',
       '/old/news',
-      '/assets/secrets.js.map',
+      '/assets/secrets.js.svg',
+      '/@id/example',
+      '/v3/api-docs-guide',
     ]
     for (const path of samples) {
       expect(files(path) || probes(path), path).toBe(false)
